@@ -5,6 +5,7 @@ import Tooltip from "@mui/material/Tooltip";
 import LinkIcon from "@mui/icons-material/Link";
 import { printProviderInfo } from "../../constants/importProviders";
 import { detectProvider } from "../../providers/index.generated";
+import { hasProviderLogo, ProviderLogo } from "../Layout/ConfigurationDialog/providerLogos";
 
 const decoded = (segment: string) => {
   try {
@@ -39,26 +40,33 @@ export function linkLabel(url: string): string {
 export default function ProfileLinks({ links }: { links: string[] }) {
   return (
     <Stack component="ul" spacing={0.75} sx={{ listStyle: "none", p: 0, m: 0, mt: 2 }}>
-      {links.map((url) => (
-        <li key={url}>
-          {/* The address as a description: the link is named by what it shows. */}
-          <Tooltip title={url} placement="bottom-start" describeChild>
-            <Link
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer nofollow ugc"
-              referrerPolicy="no-referrer"
-              underline="hover"
-              sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, maxWidth: "100%", typography: "body2" }}
-            >
-              <LinkIcon sx={{ fontSize: 16, color: "text.secondary", flexShrink: 0 }} />
-              <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {linkLabel(url)}
-              </Box>
-            </Link>
-          </Tooltip>
-        </li>
-      ))}
+      {links.map((url) => {
+        const provider = detectProvider(url);
+        return (
+          <li key={url}>
+            {/* The address as a description: the link is named by what it shows. */}
+            <Tooltip title={url} placement="bottom-start" describeChild>
+              <Link
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer nofollow ugc"
+                referrerPolicy="no-referrer"
+                underline="hover"
+                sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, maxWidth: "100%", typography: "body2" }}
+              >
+                {hasProviderLogo(provider) ? (
+                  <ProviderLogo id={provider} size={16} />
+                ) : (
+                  <LinkIcon sx={{ fontSize: 16, color: "text.secondary", flexShrink: 0 }} />
+                )}
+                <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {linkLabel(url)}
+                </Box>
+              </Link>
+            </Tooltip>
+          </li>
+        );
+      })}
     </Stack>
   );
 }

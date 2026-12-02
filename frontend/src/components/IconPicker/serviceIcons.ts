@@ -198,6 +198,7 @@ const ICONS: [string, string, ServiceGroup, string?][] = [
   ["disney-plus", "Disney+", "popular"],
   ["prime-video", "Prime Video", "popular"],
   ["hbo", "HBO", "popular"],
+  ["patreon", "Patreon", "popular"],
 ];
 
 const fileOf = (slug: string) =>
