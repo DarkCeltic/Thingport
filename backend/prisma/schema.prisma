@@ -301,6 +301,9 @@ model Print {
   createdWith              String?
   /// Which one: the tool's slug, or the Studio design's id. No relation, so it outlasts the tool or design.
   createdWithRef           String?
+  /// Rises with every change to the model: each commit of a turn (raw SQL, so updatedAt, which partners read as
+  /// "updated", stays), an edit and a favourite. The page shows an answer only when it isn't older than what it shows.
+  revision                 Int                      @default(0)
   createdAt                DateTime                 @default(now())
   updatedAt                DateTime                 @updatedAt
   // Generated column (name A, tags B, notes C, creator D) created with its GIN index in a
@@ -345,6 +348,35 @@ model PrintSiteLink {
 /// A model being published to a provider (services/publish/index.ts): what was asked, how far it got, and what the site
 /// gave back, kept so a run that a restart cut short goes on from there. What the site took after the last of those was
 /// kept can be sent again.
+/// One operation that places, moves or removes a model's files (src/modelFiles/journal.ts). Written before storage
+/// changes: its entries list every place it may put a file and every file it will remove, and its status, flipped in
+/// the transaction that writes the rows, says what a crash or a lost answer left behind.
+model ModelOperation {
+  id        String               @id
+  /// The model; no relation, as the row outlives a delete.
+  printId   String?
+  userId    String?
+  kind      String
+  status    ModelOperationStatus @default(RUNNING)
+  /// The process that began it (staging.ts BOOT_ID): another boot's RUNNING one is settled at start-up.
+  bootId    String
+  /// A caller's own key for a retried request, so a replay answers with what the first one did.
+  clientKey String?              @unique
+  entries   Json                 @default("[]")
+  result    Json?
+  createdAt DateTime             @default(now())
+  settledAt DateTime?
+
+  @@index([status, bootId])
+  @@index([settledAt])
+}
+
+enum ModelOperationStatus {
+  RUNNING
+  COMMITTED
+  ABORTED
+}
+
 model PublishJob {
   id         String    @id @default(cuid())
   userId     String
@@ -514,11 +546,12 @@ model GrabImport {
 enum BookmarkType {
   TAG
   COLLECTION
+  TOOL
 }
 
-/// A tag or collection pinned to the sidebar. Both kinds share one `order` sequence.
+/// A tag, collection or tool pinned to the sidebar. All kinds share one `order` sequence.
 ///
-/// Exactly one of `tag` / `collectionId` is set, matching `type`. Postgres treats NULLs as
+/// Exactly one of `tag` / `collectionId` / `toolId` is set, matching `type`. Postgres treats NULLs as
 /// distinct, so each @@unique only dedupes its own type's rows.
 model Bookmark {
   id           String       @id @default(cuid())
@@ -528,11 +561,14 @@ model Bookmark {
   tag          String?
   collectionId String?
   collection   Collection?  @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  toolId       String?
+  tool         Tool?        @relation(fields: [toolId], references: [id], onDelete: Cascade)
   order        Int
   createdAt    DateTime     @default(now())
 
   @@unique([userId, type, tag])
   @@unique([userId, collectionId])
+  @@unique([userId, toolId])
   @@index([userId, order])
 }
 
@@ -916,6 +952,7 @@ model Tool {
   audiences    ToolAudience[]
   collections  Collection[]
   prints       Print[]
+  bookmarks    Bookmark[]
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
@@ -1303,6 +1340,27 @@ model Chat {
 }
 
 /// Someone on a partner instance in a chat hosted here.
+/// A public room on a partner, as its host lists it: what this instance's people can join (federation/chats.ts).
+/// Joining makes a copy of it (`Chat.remoteApId`), which goes once nobody here is in it; this stays while it's listed.
+model RemoteRoom {
+  id            String    @id @default(cuid())
+  peerId        String
+  peer          Peer      @relation(fields: [peerId], references: [id], onDelete: Cascade)
+  /// Its Group's id at its host.
+  apId          String    @unique
+  name          String
+  description   String?
+  memberCount   Int       @default(0)
+  /// Listed now. One its host stopped listing is kept a day, so a listing read before can't bring it back.
+  listed        Boolean   @default(true)
+  /// When its host said this: an older listing, come late, is ignored.
+  hostUpdatedAt DateTime
+  /// When its host deleted it, by this instance's clock: no listing brings it back, and it's forgotten a day later.
+  goneAt        DateTime?
+
+  @@index([peerId])
+}
+
 model ChatRemoteMember {
   chatId   String
   chat     Chat         @relation(fields: [chatId], references: [id], onDelete: Cascade)
@@ -1315,20 +1373,22 @@ model ChatRemoteMember {
 }
 
 model ChatMember {
-  chatId     String
-  chat       Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatId      String
+  chat        Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Pinned to the top of the list.
-  favorite   Boolean   @default(false)
+  favorite    Boolean   @default(false)
   /// Counted, but never notified, and left out of the sidebar's badge.
-  muted      Boolean   @default(false)
+  muted       Boolean   @default(false)
   /// Messages after this are unread: what was said before someone joined isn't news to them.
-  lastReadAt DateTime  @default(now())
+  lastReadAt  DateTime  @default(now())
   /// When the chat was last open in front of them, kept current while it is: a new message finding it so doesn't
   /// notify them.
-  viewedAt   DateTime?
-  joinedAt   DateTime  @default(now())
+  viewedAt    DateTime?
+  joinedAt    DateTime  @default(now())
+  /// A room hosted elsewhere they asked to join, not answered yet: kept in it until its host says (federation/chats.ts).
+  joinAskedAt DateTime?
 
   @@id([chatId, userId])
   @@index([userId])
@@ -1353,10 +1413,15 @@ model ChatMessage {
   remoteSenderCard Json?
   /// Its id across instances: the sender's for one from elsewhere, ours once one written here is sent on.
   apId             String?          @unique
+  /// For one said before it got here (a room's history, from its host): when it got here, for a poll already past
+  /// when it was said.
+  receivedAt       DateTime?
 
   @@index([chatId, createdAt])
   // For polls asking what was deleted since they last looked.
   @@index([chatId, deletedAt])
+  // For polls asking what history got here since they last looked.
+  @@index([chatId, receivedAt])
   @@index([senderId])
 }
 
@@ -1436,6 +1501,7 @@ model Peer {
   collections   RemoteCollection[]
   withdrawn     RemoteGone[]
   rooms         Chat[]
+  listedRooms   RemoteRoom[]
 
   @@index([status])
 }

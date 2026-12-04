@@ -55,6 +55,15 @@ export type PublishForm = {
   problems: PublishProblem[];
   options: { categories: { id: string; name: string; parent_id: string | null }[]; licenses: string[] };
   profiles: { plate_id: string; filename: string; title: string }[];
+  /** The printer brand its print profiles are for (the catalogue's id: "bambulab", "creality"), whose printers one is
+   *  picked from; null where it takes no profiles. */
+  printer_brand: string | null;
+  /** Of the brand's printers, the only ones it takes, by catalogue id ("snapmaker-u1"); null where it takes them all. */
+  printer_ids: readonly string[] | null;
+  /** The nozzles it takes profiles for ("0.4"); null where it takes every one a printer has. */
+  printer_nozzles: readonly string[] | null;
+  /** The slicer its print profiles are for, by its id ("bambustudio", "crealityprintlink"); null without profiles. */
+  printer_slicer: string | null;
   files: PublishModelFile[];
   /** Each with its address, read with the list, so a picture added since the page opened shows too. */
   pictures: { id: string; generated: boolean; url: string }[];
@@ -88,6 +97,8 @@ export type PublishJob = {
   finished_at: string | null;
   /** Once it's done, the model's links, its new page among them (from a fetch of one run only). */
   site_links?: SiteLink[] | null;
+  /** The model's revision those links were read at; missing from a server before revisions. */
+  site_links_revision?: number;
 };
 
 /** A refusal of the wizard's answers, by the code the backend gave (TITLE_LONG, PICTURE_COUNT, …). */

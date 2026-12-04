@@ -4,8 +4,6 @@ import fsSync from "node:fs";
 import path from "node:path";
 import { prisma } from "../db";
 import { HttpError } from "../utils/fileUtils";
-import { isMissingError } from "../modelFiles/storageFs";
-import { withStorageLock } from "../utils/storageLock";
 import { generateModelImage } from "./modelPreviewCache";
 import { photoJpeg, renderThumbShade } from "./imageProcessing";
 import {
@@ -26,7 +24,10 @@ import {
 } from "./modelAssets";
 import { plainWriteMode, reuseMarker, shareStoredBytes, type ReuseMarker } from "./fileReuse";
 import { findStoredCopies } from "./storedContent";
-import { ensureAssetHome, plateThumbExists, plateThumbPath, saveThumbFromBytes } from "./printService";
+import { encodeThumb, ensureAssetHome, plateThumbExists, plateThumbPath, saveThumbFromBytes } from "./printService";
+import { inTurnOf, withModel, type Lane } from "../modelFiles/lane";
+import { abort, beginOp, commit, place } from "../modelFiles/journal";
+import { stagingPath } from "../modelFiles/staging";
 import { Prisma, type PreviewImage } from "@prisma/client";
 
 /** `home` is the image's model's Print.assetsPath. */
@@ -161,6 +162,7 @@ async function encodePreviewUpload(buffer: Buffer): Promise<Buffer | null> {
  * the same. The loser reads the position again rather than failing the import that was only adding a picture.
  */
 async function createPreviewImageRow(
+  lane: Lane,
   printId: string,
   generated: boolean,
   replacing?: string,
@@ -168,16 +170,19 @@ async function createPreviewImageRow(
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       // Under the gallery lock, so a renumbering can't run between the position read and the insert.
-      return await prisma.$transaction(async (tx) => {
-        await lockPreviewGallery(tx, printId);
-        // A replacement goes in only while the image it replaces is still the gallery's only one.
-        if (replacing) {
-          const images = await tx.previewImage.findMany({ where: { printId }, select: { id: true } });
-          if (images.length !== 1 || images[0].id !== replacing) return null;
-        }
-        const last = await tx.previewImage.findFirst({ where: { printId }, orderBy: { position: "desc" } });
-        return tx.previewImage.create({ data: { printId, position: last ? last.position + 1 : 0, generated } });
-      });
+      return await galleryTx(
+        printId,
+        async (tx) => {
+          // A replacement goes in only while the image it replaces is still the gallery's only one.
+          if (replacing) {
+            const images = await tx.previewImage.findMany({ where: { printId }, select: { id: true } });
+            if (images.length !== 1 || images[0].id !== replacing) return null;
+          }
+          const last = await tx.previewImage.findFirst({ where: { printId }, orderBy: { position: "desc" } });
+          return tx.previewImage.create({ data: { printId, position: last ? last.position + 1 : 0, generated } });
+        },
+        lane,
+      );
     } catch (err) {
       if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
     }
@@ -201,10 +206,23 @@ export async function addPreviewImage(
     replacing?: string;
   } = {},
 ): Promise<PreviewImage | null> {
-  const row = await createPreviewImageRow(printId, generated, replacing);
+  // Encoded before the turn (Lane 4); its row, file and record in one short turn of the model's lane.
+  const jpeg = await photoJpeg(buffer, 1600, 90, keepExif).catch(() => null);
+  if (!jpeg) return null;
+  return withModel(printId, "add-picture", (lane) => addEncodedPreviewImage(lane, printId, jpeg, generated, replacing));
+}
+
+async function addEncodedPreviewImage(
+  lane: Lane,
+  printId: string,
+  jpeg: Buffer,
+  generated: boolean,
+  replacing: string | undefined,
+): Promise<PreviewImage | null> {
+  const row = await createPreviewImageRow(lane, printId, generated, replacing);
   if (!row) return null;
-  const saved = await photoJpeg(buffer, 1600, 90, keepExif)
-    .then(async (jpeg) => storePreviewJpeg(await ensureAssetHome(printId), row.id, jpeg))
+  const saved = await ensureAssetHome(printId, lane)
+    .then((home) => storePreviewJpeg(home, row.id, jpeg))
     .catch(() => null);
   if (!saved) {
     await prisma.previewImage.delete({ where: { id: row.id } }).catch(() => undefined);
@@ -233,116 +251,81 @@ export function lockPreviewGallery(tx: Prisma.TransactionClient, printId: string
   return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('preview-gallery'), hashtext(${printId}))`;
 }
 
-/** Plates whose first thumbnail a generated save has written and not yet kept or taken back, with where it went and,
- *  once the save failed, when: whose that file is isn't settled, so cover recovery leaves it alone, and the next writer
- *  under the gallery lock takes it back first. In-process, as every writer of a thumbnail is. */
-const unsettledThumbs = new Map<string, { file: string; failedAt?: number; over: Promise<void> }>();
-
-/** Takes back the first thumbnail a failed save left, under the caller's gallery lock: only while the flag shows the
- *  save didn't commit, and only the file that attempt wrote. A look that fails keeps it recorded for the next try. */
-async function settleThumb(tx: Prisma.TransactionClient, plateId: string): Promise<void> {
-  const unsettled = unsettledThumbs.get(plateId);
-  if (unsettled?.failedAt === undefined) return;
-  const { failedAt } = unsettled;
-  // Under the storage lock, which a move of the model's pictures holds from its listing through saving their folder:
-  // the folder read here is where the file is until it's removed. Nothing holding that lock waits for the gallery's.
-  await withStorageLock(async () => {
-    const plate = await tx.plate.findFirst({
-      where: { id: plateId },
-      select: { thumbGenerated: true, print: { select: { assetsPath: true } } },
-    });
-    if (plate && !plate.thumbGenerated) {
-      const look = async (file: string) => {
-        try {
-          return await fs.stat(file);
-        } catch (error) {
-          if (!isMissingError(error)) throw error;
-          return null;
-        }
-      };
-      // Where it was written, or where a move of the model's pictures has taken it since, which keeps its modified
-      // time.
-      let file = unsettled.file;
-      let written = await look(file);
-      const home = plate.print.assetsPath;
-      if (!written && home) {
-        file = assetTarget(home, plateThumbFile(plateId));
-        written = await look(file);
-      }
-      if (written?.isFile() && written.mtimeMs <= failedAt) await fs.rm(file, { force: true });
-    }
-    unsettledThumbs.delete(plateId);
-  }, plateId);
+/** A gallery transaction under the gallery lock, in a short turn of the model's lane (Lane 1), or in the caller's turn
+ *  when it hands one over: the model's pictures change one turn at a time, and never while its files move. */
+function galleryTx<T>(printId: string, write: (tx: Prisma.TransactionClient) => Promise<T>, lane?: Lane): Promise<T> {
+  return inTurnOf(lane, printId, "gallery", (turn) =>
+    turn.tx(async (tx) => {
+      await lockPreviewGallery(tx, printId);
+      return write(tx);
+    }),
+  );
 }
 
-/** Generated thumbnails and recovered covers must read and update the same thumbnail under the gallery lock. */
+/** Generated thumbnails and recovered covers must read and update the same thumbnail under the gallery lock. A plate's
+ *  first thumbnail is placed by the journal and committed with its flag, so a save that fails or is cut off takes it
+ *  back (Journal 1, 5): left in place, later renders would take it for one the owner chose. A redraw of our own render
+ *  is written over it in place. */
 export async function saveGeneratedPlateThumbnail(
   printId: string,
   plateId: string,
   buffer: Buffer,
 ): Promise<"saved" | "skipped" | "invalid"> {
+  // Encoded before any turn (Lane 4).
+  const jpeg = await encodeThumb(buffer).catch(() => null);
+  if (!jpeg) return "invalid";
   await ensureAssetHome(printId);
-  // This attempt's record when it writes the plate's first thumbnail, while whose that is isn't settled. Only that
-  // record is cleared: once the lock is let go, another attempt on the plate may have set its own.
-  let mine: { file: string; failedAt?: number; over: Promise<void> } | undefined;
-  let finish = () => {};
-  const over = new Promise<void>((resolve) => (finish = resolve));
-  try {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const outcome = await prisma.$transaction(async (tx) => {
-        await lockPreviewGallery(tx, printId);
-        await settleThumb(tx, plateId);
-        // Another render's save may still take back the file it wrote: whose the file is waits for it, then looks again.
-        const unsettled = unsettledThumbs.get(plateId);
-        if (unsettled) return { over: unsettled.over };
+  return withModel(printId, "gallery", async (lane) => {
+    const outcome = await galleryTx(
+      printId,
+      async (tx) => {
         const plate = await tx.plate.findFirst({
           where: { id: plateId, printId },
           select: { thumbGenerated: true, print: { select: { assetsPath: true } } },
         });
         const home = plate?.print.assetsPath;
         if (!plate || !home) return "skipped";
-        const had = await assetIsThere(home, plateThumbFile(plateId));
-        if (!plate.thumbGenerated && had) return "skipped";
-        if (!had) {
-          mine = { file: assetTarget(home, plateThumbFile(plateId)), over };
-          unsettledThumbs.set(plateId, mine);
-        }
-        // Where the file really went, which the folder a move gave the model since can change.
-        const placed = (dest: string) => {
-          if (mine) mine.file = dest;
-        };
-        if (!(await saveThumbFromBytes(plateId, buffer, false, { home, db: tx, placed }))) return "invalid";
+        if (!(await assetIsThere(home, plateThumbFile(plateId)))) return { first: home };
+        if (!plate.thumbGenerated) return "skipped";
+        if (!(await saveThumbFromBytes(plateId, jpeg, false, { home, db: tx, encoded: true }))) return "invalid";
         await tx.plate.update({ where: { id: plateId }, data: { thumbGenerated: true } });
         return "saved";
-      });
-      if (typeof outcome !== "string") {
-        await outcome.over;
-        continue;
-      }
-      if (mine && unsettledThumbs.get(plateId) === mine) unsettledThumbs.delete(plateId);
-      return outcome;
-    }
-    throw new Error("Another render's thumbnail kept being saved meanwhile");
-  } catch (error) {
-    if (mine && unsettledThumbs.get(plateId) === mine) {
-      mine.failedAt = Date.now();
-      await takeBackRolledBackThumb(printId, plateId);
-    }
-    throw error;
-  } finally {
-    finish();
-  }
+      },
+      lane,
+    );
+    if (typeof outcome === "string") return outcome;
+    await placeFirstThumb(lane, printId, plateId, assetTarget(outcome.first, plateThumbFile(plateId)), jpeg);
+    return "saved";
+  });
 }
 
-/** Takes back a first thumbnail a failed save wrote, once a locked read confirms its flag rolled back: left in place,
- *  later renders would take it for one the owner chose. When this fails too, the next writer under the lock does it. */
-async function takeBackRolledBackThumb(printId: string, plateId: string) {
-  await prisma
-    .$transaction(async (tx) => {
-      await lockPreviewGallery(tx, printId);
-      await settleThumb(tx, plateId);
-    })
-    .catch((error) => console.error(`Couldn't take back plate ${plateId}'s thumbnail yet:`, error));
+async function placeFirstThumb(lane: Lane, printId: string, plateId: string, dest: string, jpeg: Buffer) {
+  const staged = await stagingPath("thumb", ".jpg");
+  try {
+    await fs.writeFile(staged, jpeg);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    const begun = await beginOp(lane, "thumbnail", { printId });
+    if ("replay" in begun) throw new Error("A thumbnail's save has no key to replay");
+    const { op } = begun;
+    try {
+      await place(op, staged, [dest]);
+    } catch (error) {
+      await abort(op);
+      throw error;
+    }
+    await commit(
+      op,
+      async (tx) => {
+        await lockPreviewGallery(tx, printId);
+        await tx.plate.update({ where: { id: plateId }, data: { thumbGenerated: true } });
+      },
+      { reread: async () => undefined },
+    );
+  } finally {
+    await fs.rm(staged, { force: true }).catch(() => undefined);
+  }
+  // The one in the old shared folder is out of date now.
+  await removeAsset(null, plateThumbFile(plateId)).catch(() => undefined);
 }
 
 /** Publishes the stored image and receipt together. Each worker writes under its own image id so a concurrent
@@ -366,57 +349,64 @@ export async function addPreviewImageForUpload(
   if (previous) return replay(previous);
 
   const id = randomUUID();
+  // Encoded before the turn (Lane 4); stored and published in one short turn of the model's lane, so it lands in the
+  // folder the model has while it's held.
   const jpeg = await encodePreviewUpload(buffer);
-  const home = jpeg && (await ensureAssetHome(printId));
-  const saved = jpeg && home && (await storePreviewJpeg(home, id, jpeg));
-  // A file that can't be removed now waits for the gallery's next locked read, which removes it while no row names it.
-  const discard = async () => {
-    if (saved) await fs.rm(saved.dest, { force: true }).catch(() => leaveUnsettled(printId, home, [id]));
-  };
+  // Awaited here, so the writer stays on the turn's stack for whoever traces a transaction to it.
+  return await withModel(printId, "add-picture", async (lane) => {
+    const home = jpeg && (await ensureAssetHome(printId, lane));
+    const saved = jpeg && home && (await storePreviewJpeg(home, id, jpeg));
+    // A file that can't be removed now waits for the gallery's next locked read, which removes it while no row names it.
+    const discard = async () => {
+      if (saved) await fs.rm(saved.dest, { force: true }).catch(() => leaveUnsettled(printId, home, [id]));
+    };
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    let readyToCommit = false;
-    try {
-      const imageId = await prisma.$transaction(async (tx) => {
-        await lockPreviewGallery(tx, printId);
-        const receipt = await tx.previewImageUpload.findUnique({ where });
-        if (receipt) return replay(receipt);
-        if (saved) {
-          const { dest: _dest, ...stored } = saved;
-          const last = await tx.previewImage.findFirst({ where: { printId }, orderBy: { position: "desc" } });
-          await tx.previewImage.create({ data: { id, printId, position: (last?.position ?? -1) + 1, ...stored } });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      let readyToCommit = false;
+      try {
+        const imageId = await galleryTx(
+          printId,
+          async (tx) => {
+            const receipt = await tx.previewImageUpload.findUnique({ where });
+            if (receipt) return replay(receipt);
+            if (saved) {
+              const { dest: _dest, ...stored } = saved;
+              const last = await tx.previewImage.findFirst({ where: { printId }, orderBy: { position: "desc" } });
+              await tx.previewImage.create({ data: { id, printId, position: (last?.position ?? -1) + 1, ...stored } });
+            }
+            const published = saved ? id : null;
+            await tx.previewImageUpload.create({
+              data: { printId, uploadId, imageId: published, contentSha256, coverPending: Boolean(saved) },
+            });
+            readyToCommit = true;
+            return published;
+          },
+          lane,
+        );
+        if (imageId !== id) await discard();
+        return imageId;
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
+        if (!readyToCommit) {
+          await discard();
+        } else if (saved) {
+          // Wait for the publishing transaction to release the gallery lock before checking a disputed commit.
+          const owner = await galleryTx(
+            printId,
+            (tx) => tx.previewImage.findUnique({ where: { id }, select: { id: true } }),
+            lane,
+          ).catch(() => undefined);
+          if (owner === null) await discard();
+          // Unread, the file waits for the gallery's next locked read: kept with its row, removed without one.
+          else if (owner === undefined) leaveUnsettled(printId, home, [id]);
         }
-        const published = saved ? id : null;
-        await tx.previewImageUpload.create({
-          data: { printId, uploadId, imageId: published, contentSha256, coverPending: Boolean(saved) },
-        });
-        readyToCommit = true;
-        return published;
-      });
-      if (imageId !== id) await discard();
-      return imageId;
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
-      if (!readyToCommit) {
-        await discard();
-      } else if (saved) {
-        // Wait for the publishing transaction to release the gallery lock before checking a disputed commit.
-        const owner = await prisma
-          .$transaction(async (tx) => {
-            await lockPreviewGallery(tx, printId);
-            return tx.previewImage.findUnique({ where: { id }, select: { id: true } });
-          })
-          .catch(() => undefined);
-        if (owner === null) await discard();
-        // Unread, the file waits for the gallery's next locked read: kept with its row, removed without one.
-        else if (owner === undefined) leaveUnsettled(printId, home, [id]);
+        throw error;
       }
-      throw error;
     }
-  }
 
-  await discard();
-  throw new HttpError(409, "Could not record the preview upload; try again");
+    await discard();
+    throw new HttpError(409, "Could not record the preview upload; try again");
+  });
 }
 
 /** An existing image (e.g. an import's cover) always wins. True when this one became the cover. */
@@ -452,8 +442,7 @@ async function removeGeneratedRows(
 /** Drops our own renders, so the images that replace them start at position 0. */
 export async function removeGeneratedPreviewImages(printId: string): Promise<void> {
   await dropGalleryRows(printId, (dropping) =>
-    prisma.$transaction(async (tx) => {
-      await lockPreviewGallery(tx, printId);
+    galleryTx(printId, async (tx) => {
       const images = await tx.previewImage.findMany({ where: { printId }, orderBy: { position: "asc" } });
       const generated = await removeGeneratedRows(tx, images);
       if (generated.length) dropping(await galleryHome(tx, printId), generated);
@@ -519,8 +508,7 @@ async function settleGalleryDrops(printId: string): Promise<void> {
   const checked = [...unsettled];
   let left: Set<string>;
   try {
-    left = await prisma.$transaction(async (tx) => {
-      await lockPreviewGallery(tx, printId);
+    left = await galleryTx(printId, async (tx) => {
       const ids = checked.map(([id]) => id);
       const rows = await tx.previewImage.findMany({ where: { id: { in: ids } }, select: { id: true } });
       return new Set(rows.map((row) => row.id));
@@ -576,8 +564,7 @@ export async function resumePreviewUploadCover(printId: string): Promise<void> {
 
 async function resumeCoverWork(printId: string, dropping: (home: AssetHome, ids: string[]) => void): Promise<void> {
   const pending = { printId, coverPending: true };
-  await prisma.$transaction(async (tx) => {
-    await lockPreviewGallery(tx, printId);
+  await galleryTx(printId, async (tx) => {
     const receipts = await tx.previewImageUpload.findMany({ where: pending });
     if (!receipts.length) return;
     const images = await tx.previewImage.findMany({ where: { printId }, orderBy: { position: "asc" } });
@@ -595,10 +582,7 @@ async function resumeCoverWork(printId: string, dropping: (home: AssetHome, ids:
 
     const plate = await tx.plate.findFirst({ where: { printId }, orderBy: { position: "asc" } });
     let thumbnailReady = true;
-    if (plate) await settleThumb(tx, plate.id);
-    // A render's save may still take back the file it wrote: whose thumbnail it is waits, and so does this receipt.
-    if (plate && unsettledThumbs.has(plate.id)) thumbnailReady = false;
-    else if (plate && (plate.thumbGenerated || !(await assetIsThere(home, plateThumbFile(plate.id))))) {
+    if (plate && (plate.thumbGenerated || !(await assetIsThere(home, plateThumbFile(plate.id))))) {
       // The file the look found, which a folder at the model's own path can't stand in for.
       const jpeg = await fs.readFile(found.file);
       thumbnailReady = await saveThumbFromBytes(plate.id, jpeg, true, { home, db: tx });
@@ -628,33 +612,29 @@ export async function preferImageOverRenders(
 }
 
 async function takeOverPlateThumb(printId: string, plateId: string, buffer: Buffer, keepExif: boolean) {
+  // Encoded before any turn (Lane 4).
+  const jpeg = await encodeThumb(buffer, keepExif).catch(() => null);
+  if (!jpeg) return;
   await ensureAssetHome(printId);
-  for (let attempt = 0; attempt < 5; attempt++) {
-    // Under the gallery lock, as cover recovery and our own renders write the thumbnail, so none of them lands between
-    // the look and the write.
-    const waiting = await prisma.$transaction(async (tx) => {
-      await lockPreviewGallery(tx, printId);
-      const plate = await tx.plate.findFirst({
-        where: { id: plateId, printId },
-        select: { thumbGenerated: true, print: { select: { assetsPath: true } } },
-      });
-      const home = plate?.print.assetsPath;
-      if (!plate || !home) return null;
-      await settleThumb(tx, plateId);
-      // A render's save may still take back the file it wrote: this waits for it, then looks again.
-      const unsettled = unsettledThumbs.get(plateId);
-      if (unsettled) return { over: unsettled.over };
-      if (!plate.thumbGenerated && (await assetIsThere(home, plateThumbFile(plateId)))) return null;
-      await saveThumbFromBytes(plateId, buffer, keepExif, { home, db: tx });
-      return null;
+  // Under the gallery lock, as cover recovery and our own renders write the thumbnail, so none of them lands between the
+  // look and the write.
+  await galleryTx(printId, async (tx) => {
+    const plate = await tx.plate.findFirst({
+      where: { id: plateId, printId },
+      select: { thumbGenerated: true, print: { select: { assetsPath: true } } },
     });
-    if (!waiting) return;
-    await waiting.over;
-  }
-  throw new Error("Our own render's thumbnail kept being saved meanwhile");
+    const home = plate?.print.assetsPath;
+    if (!plate || !home) return;
+    if (!plate.thumbGenerated && (await assetIsThere(home, plateThumbFile(plateId)))) return;
+    await saveThumbFromBytes(plateId, jpeg, keepExif, { home, db: tx, encoded: true });
+  });
 }
 
-export async function deleteAllPreviewImages(printId: string): Promise<void> {
+export function deleteAllPreviewImages(printId: string): Promise<void> {
+  return withModel(printId, "delete-pictures", () => deleteAllNow(printId));
+}
+
+async function deleteAllNow(printId: string): Promise<void> {
   const rows = await prisma.previewImage.findMany({ where: { printId } });
   await prisma.previewImage.deleteMany({ where: { printId } });
   const home = await printAssetHome(printId);
@@ -675,8 +655,7 @@ async function renumberPreviewImages(tx: Prisma.TransactionClient, ids: string[]
 /** Removes one of the model's gallery images; the next one up becomes the cover if it was. */
 export async function removePreviewImage(printId: string, imageId: string): Promise<void> {
   await dropGalleryRows(printId, (dropping) =>
-    prisma.$transaction(async (tx) => {
-      await lockPreviewGallery(tx, printId);
+    galleryTx(printId, async (tx) => {
       const images = await tx.previewImage.findMany({ where: { printId }, orderBy: { position: "asc" } });
       if (!images.some((img) => img.id === imageId)) throw new HttpError(404, "Preview image not found");
       await tx.previewImage.delete({ where: { id: imageId } });
@@ -693,8 +672,7 @@ export async function removePreviewImage(printId: string, imageId: string): Prom
  *  is shown (toPrintOut leaves them out) and so no one can list: they keep their order after the rest. The first is
  *  the cover. */
 export async function reorderPreviewImages(printId: string, ids: string[]): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await lockPreviewGallery(tx, printId);
+  await galleryTx(printId, async (tx) => {
     const print = await tx.print.findUnique({ where: { id: printId }, select: { assetsPath: true } });
     const images = await tx.previewImage.findMany({
       where: { printId },
@@ -758,29 +736,24 @@ async function adoptRenderAsThumb(
   renderPath: string,
   colorPath: string | null,
 ): Promise<"covered" | "adopted" | "redrawn" | null> {
-  // A save of the plate's first thumbnail still under way may yet take its file back: whose the file is waits for it.
-  for (let wait = 0; wait < 5; wait++) {
-    const saving = unsettledThumbs.get(plateId);
-    if (!saving || saving.failedAt !== undefined) break;
-    await saving.over;
-  }
-  const plate = await prisma.plate.findUnique({
-    where: { id: plateId },
-    select: { printId: true, thumbGenerated: true },
+  const printId = (await prisma.plate.findUnique({ where: { id: plateId }, select: { printId: true } }))?.printId;
+  if (!printId) return null;
+  // Looked at in the model's turn: a save of the plate's first thumbnail under way has its file in place before its
+  // flag commits, and may yet take it back.
+  const look = await withModel(printId, "thumb-look", async () => {
+    const plate = await prisma.plate.findUnique({ where: { id: plateId }, select: { thumbGenerated: true } });
+    const home = await plateAssetHome(plateId);
+    return plate && { plate, home, had: plateThumbExists(plateId, home) };
   });
-  if (!plate) return null;
-  const home = await plateAssetHome(plateId);
-  // A rolled-back render's leftover isn't a thumbnail, nor one a save still under way wrote: the save below, under the
-  // lock, takes the first back and waits for the second.
-  const leftover = unsettledThumbs.has(plateId);
-  const had = !leftover && plateThumbExists(plateId, home);
+  if (!look) return null;
+  const { plate, home, had } = look;
   if (had && !(plate.thumbGenerated && (await writtenBefore(plateThumbPath(plateId, home), renderPath)))) return null;
   const buffer = await renderThumbShade(renderPath, RENDER_THUMB_SHADE);
   // An upload or an import may have put its picture in meanwhile, which stays.
-  if ((await saveGeneratedPlateThumbnail(plate.printId, plateId, buffer)) !== "saved") return null;
+  if ((await saveGeneratedPlateThumbnail(printId, plateId, buffer)) !== "saved") return null;
   if (had) return "redrawn";
   const cover = colorPath ? await fs.readFile(colorPath).catch(() => buffer) : buffer;
-  return (await addGeneratedPreviewImageIfNone(plate.printId, cover)) ? "covered" : "adopted";
+  return (await addGeneratedPreviewImageIfNone(printId, cover)) ? "covered" : "adopted";
 }
 
 /**

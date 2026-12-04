@@ -1283,7 +1283,7 @@
         "paid": "Mokamas",
         "setupTitle": "{{name}} reikia nustatyti",
         "setup": {
-          "thingiverseToken": "Sąrašui reikia šios sistemos Thingiverse App Token, kurį administratorius prideda tiekėjų nustatymuose.",
+          "thingiverseToken": "Sąrašui reikia prisijungimo prie Thingiverse: šios sistemos App Token, kurį prideda administratorius, arba jūsų pačių Thingiverse paskyros.",
           "myminifactoryKey": "Sąrašui reikia šios sistemos MyMiniFactory API rakto, kurį administratorius prideda tiekėjų nustatymuose.",
           "cults3dKey": "Sąrašui reikia jūsų Cults3D slapyvardžio ir API rakto, pridedamų Konfigūracijos skiltyje „Tiekėjai“."
         },
@@ -1685,6 +1685,8 @@
             "problems": {
               "not_writable": "Thingport negali rašyti į saugyklos aplanką. Patikrinkite, ar tomas prijungtas, ar jis ne tik skaitymui ir ar PUID/PGID atitinka aplanko savininką.",
               "low_space": "Saugykloje mažai vietos. Kai ji užsipildys, įkėlimai ir importai nepavyks: atlaisvinkite vietos arba padidinkite tomą.",
+              "unsettled_operations": "Kai kurių modelių failų pakeitimų po paleidimo iš naujo nepavyko užbaigti. Thingport bandys dar kartą kito paleidimo metu, o paliestus failus palieka kaip yra.",
+              "mismatched_files": "Kai kuriuos failus, kuriuos modelio pakeitimas turėjo pašalinti arba nepavykus atšaukti, tuo metu pakeitė kažkas kita, todėl jie palikti vietoje.",
               "timeout": "Saugyklos patikrinimas užtruko per ilgai. Tinklo diskas gali būti lėtas arba nepasiekiamas."
             }
           },
@@ -4228,6 +4230,11 @@
         "restore": "Grąžinti dydį",
         "close": "Uždaryti"
       },
+      "bookmark": {
+        "add": "Įsiminti įrankį",
+        "remove": "Pašalinti iš įsimintų",
+        "failed": "Nepavyko atnaujinti įsiminto įrankio. Bandykite dar kartą."
+      },
       "about": {
         "version": "Versija {{version}}",
         "source": "Iš",
@@ -5591,6 +5598,21 @@
       "mute": "Nutildyti",
       "unmute": "Įjungti garsą",
       "join": "Prisijungti",
+      "partnerRooms": "Partnerių kambariai",
+      "partnerRoomsHelp": "Vieši kambariai prijungtuose Thingport serveriuose. Kiekvienas lieka serveryje, kuriame sukurtas; prisijungę matysite naujausias jo žinutes.",
+      "searchRooms": "Ieškoti kambarių",
+      "filterByInstance": "Serveris",
+      "allInstances": "Visi",
+      "joined": "Prisijungta",
+      "joinRoom": "Prisijungti prie {{name}} ({{instance}})",
+      "openRoom": "Atidaryti {{name}} ({{instance}})",
+      "memberCount_one": "{{count}} narys",
+      "memberCount_few": "{{count}} nariai",
+      "memberCount_many": "{{count}} nario",
+      "memberCount_other": "{{count}} narių",
+      "noPartnerRooms": "Prijungti serveriai kol kas neturi viešų kambarių.",
+      "noRoomsFound": "Tokių kambarių nėra.",
+      "partnerRoomsFailed": "Nepavyko įkelti kambarių.",
       "leave": "Palikti kambarį",
       "members": "Nariai",
       "membersOf": "{{name}} nariai",
@@ -6586,6 +6608,7 @@
       "title": "Paskelbti {{site}}",
       "help": "Nusiunčia modelį į {{site}}: jo duomenis, nuotraukas ir spausdinimo profilius, kiekvieną 3MF taip, kaip jo reikia svetainei. Modelis čia nesikeičia.",
       "loadFailed": "Nepavyko įkelti, ko reikia paskelbimui. Bandykite dar kartą.",
+      "connect": "Prijungti",
       "back": "Atgal",
       "next": "Toliau",
       "publish": "Paskelbti",
@@ -6604,6 +6627,7 @@
         "category": "Kategorija {{site}}",
         "tags": "Žymos",
         "tagsHint": "Įrašykite ir spauskite Enter",
+        "listedTags": "Paliekamos tik žymos, kurios jau yra svetainėje {{site}}.",
         "license": "Licencija",
         "licenseLocked": "Remiksas išlaiko originalo licenciją.",
         "origin": "Kilmė",
@@ -6639,7 +6663,7 @@
         "checking": "Tikrinama…",
         "ready": "Paruošta",
         "fixed": "Pataisyta kopijoje: {{fix}}",
-        "slicer": "Pataisykite Bambu Studio: {{problem}}",
+        "slicer": "Pataisykite {{slicer}}: {{problem}}",
         "cannot": "Negalima paskelbti: {{problem}}",
         "printer": "Spausdintuvas",
         "pickPrinter": "Pasirinkite spausdintuvą, kuriam jį skelbti",
@@ -6658,15 +6682,23 @@
         "overlapping-objects": "objektai spausdinami vienas į kitą",
         "no-tower-position": "nenurodyta valymo bokšto vieta",
         "tower-in-the-way": "valymo bokštas trukdo",
-        "off-bed": "objektai už pagrindo ribų"
+        "off-bed": "objektai už pagrindo ribų",
+        "several-filaments": "spausdinama keliomis gijomis",
+        "several-plates": "turi kelias plokštes",
+        "no-material-preset": "nėra nustatymų jo medžiagai",
+        "height-ranges": "turi nustatymų aukščių intervalui"
       },
       "fix": {
-        "convert": "paversta Bambu Studio projektu",
-        "retag": "pažymėta kaip Bambu Studio",
-        "retarget": "perkelta į Bambu nustatymus",
+        "convert": "paversta {{slicer}} projektu",
+        "retag": "pažymėta kaip {{slicer}}",
+        "retarget": "perkelta į {{slicer}} nustatymus",
         "set-nozzle": "nurodytas antgalis",
         "merge-objects": "objektai sujungti į vieną",
-        "place-tower": "valymo bokštas perkeltas"
+        "place-tower": "valymo bokštas perkeltas",
+        "one-filament": "spausdinama viena gija, spalvos prarastos",
+        "split-plates": "kiekviena plokštė siunčiama atskirai",
+        "nearest-preset": "spausdinama artimiausiais nustatymais, medžiagos nustatymai prarasti",
+        "drop-height-ranges": "aukščių intervalų nustatymai prarasti"
       },
       "send": {
         "as": "Siųsti kaip",
@@ -6674,7 +6706,7 @@
         "private": "Privatus",
         "public": "Viešas",
         "draftHelp": "Paliekama {{site}} kaip juodraštis su pirmuoju spausdinimo profiliu, kad užbaigtumėte ten.",
-        "privateHelp": "Paskelbta tik jums: {{site}} patikrina per kelias minutes. Padarykite viešu ten, kai būsite pasiruošę.",
+        "privateHelp": "Paskelbta tik jums, kai {{site}} patikrins. Padarykite viešu ten, kai būsite pasiruošę.",
         "publicHelp": "{{site}} peržiūri viešus modelius, kol kiti jų nemato: tai užtrunka ilgiau ir reikia tikrų kiekvieno spaudinio nuotraukų.",
         "summary": "{{title}}: {{profiles}}, {{pictures}}",
         "profiles_one": "{{count}} spausdinimo profilis",
@@ -6689,9 +6721,13 @@
       "missing": {
         "title": "Įrašykite pavadinimą",
         "titleLong": "Sutrumpinkite pavadinimą",
-        "tagLong": "Sutrumpinkite ilgesnes nei 100 simbolių žymas",
-        "descriptionLong": "Sutrumpinkite aprašymą iki 100 000 simbolių",
+        "tagLong": "Sutrumpinkite ilgesnes nei {{tagMax}} simbolių žymas",
+        "tagCount": "Žymų – ne daugiau kaip {{max}}",
+        "description": "Įrašykite aprašymą",
+        "descriptionLong": "Sutrumpinkite aprašymą iki {{descriptionMax, number}} simbolių",
+        "descriptionPicturesOnly": "Įrašykite aprašymo tekstą: nuotraukos iš šio Thingport serverio ir HTML ten nesiunčiami",
         "category": "Pasirinkite kategoriją",
+        "source": "Pasirinkite kilmę, kurią priima ši svetainė",
         "license": "Pasirinkite licenciją",
         "originalUrl": "Įrašykite originalo nuorodą",
         "pictures": "Pasirinkite nuotraukas",
@@ -6717,7 +6753,8 @@
         "failed": "Nepavyko pradėti skelbti. Bandykite dar kartą.",
         "PUBLISH_RUNNING": "Jis ten jau skelbiamas.",
         "LICENSE_LOCKED": "Remiksas išlaiko originalo licenciją.",
-        "SITE_LINK_LIMIT": "Šis modelis jau turi 30 nuorodų: pašalinkite vieną, kad jį paskelbtumėte."
+        "SITE_LINK_LIMIT": "Šis modelis jau turi 30 nuorodų: pašalinkite vieną, kad jį paskelbtumėte.",
+        "DESCRIPTION_PICTURES_ONLY": "Aprašymas ten nieko neparodys: nuotraukos iš šio Thingport serverio ir HTML ten nesiunčiami. Įrašykite tekstą."
       },
       "progress": {
         "queued": "Laukiama pradžios",
@@ -6751,10 +6788,39 @@
         "profile-gone": "Spausdinimo profilio failo nebėra.",
         "not-publishable": "Spausdinimo profilio failo negalima siųsti į {{site}}: jis supjaustytas, neperskaitomas arba neturi spausdinimo nustatymų.",
         "license-not-offered": "{{site}} nesiūlo šios licencijos.",
+        "no-description": "{{site}} reikia aprašymo su tekstu: nuotraukos iš šio Thingport serverio ten nesiunčiamos.",
+        "made-unknown": "Thingport negalėjo nustatyti, ar {{site}} sukūrė modelį: prieš skelbdami iš naujo, paieškokite neskelbto modelio savo {{site}} paskyroje.",
+        "left-public": "{{site}} sukūrė modelį, bet nepadarė jo privačiu: ten jį gali matyti visi, kol nepadarysite jo privačiu ar neištrinsite.",
+        "description-long": "Aprašymas per ilgas {{site}} kaip paprastas tekstas, su išrašytu kiekvienos nuorodos adresu: sutrumpinkite jį.",
+        "other-account": "Esate prisijungę prie kitos {{site}} paskyros nei ta, kurioje tai pradėta: paskelbkite iš naujo, kad nusiųstumėte ten.",
         "link-failed": "Jis yra {{site}}, bet jo puslapio nepavyko pridėti prie modelio nuorodų.",
         "siteSaid": "{{site}} atsakė: {{message}}"
       },
       "actionMany": "Paskelbti…",
+      "multi": {
+        "action": "Keliose svetainėse…",
+        "title": "Paskelbti keliose svetainėse",
+        "sites": "Svetainės, kuriose paskelbti",
+        "going": "Jis jau siunčiamas į {{site}}",
+        "checkFailed": "Nepavyko patikrinti spausdinimo profilių",
+        "checkAgain": "Tikrinti dar kartą",
+        "siteFailed": "Nepavyko įkelti, ko reikia {{site}}. Bandykite dar kartą.",
+        "finding": "Tikrinama, ar pradėta…",
+        "noSites": "Pažymėkite svetaines, kuriose paskelbti.",
+        "noSharedLicense": "Nė vienos licencijos nesiūlo visos pažymėtos svetainės. Nužymėkite vieną arba paskelbkite joje atskirai.",
+        "firstPictures": "{{site}} paima pirmąsias {{count}}.",
+        "ready": "Paruošta",
+        "publishTo_one": "Paskelbti {{count}} svetainėje",
+        "publishTo_few": "Paskelbti {{count}} svetainėse",
+        "publishTo_many": "Paskelbti {{count}} svetainėse",
+        "publishTo_other": "Paskelbti {{count}} svetainėse",
+        "steps": {
+          "details": "Duomenys",
+          "pictures": "Nuotraukos",
+          "profiles": "Profiliai ir failai",
+          "send": "Siuntimas"
+        }
+      },
       "files": {
         "count": "{{count}} iš {{total}} failų",
         "include": "Paskelbti {{name}}",
@@ -8343,12 +8409,49 @@
       },
       "status": {
         "adminOnly": "Tai nustatyti gali tik šio Thingport serverio administratorius.",
-        "disabledReason": "Thingiverse: administratorius dar nesukonfigūravo API rakto"
+        "disabledReason": "Thingiverse: administratorius dar nesukonfigūravo API rakto",
+        "ownAccount": "Prijungta kaip {{account}}, jūsų paskyra",
+        "notConnected": "Neprijungta: prijunkite savo Thingiverse paskyrą per šį meniu arba paprašykite administratoriaus pridėti App Token"
+      },
+      "account": {
+        "menu": "Jūsų Thingiverse paskyra",
+        "title": "Prijunkite savo Thingiverse paskyrą",
+        "guide": "Nustatymo vadovas",
+        "steps": {
+          "app": "Jūsų programa",
+          "allow": "Leidimas"
+        },
+        "createApp": "Sukurkite programą su šiais nustatymais adresu",
+        "name": "Pavadinimas",
+        "nameValue": "Bet koks, pvz. Thingport",
+        "callback": "Callback URL",
+        "copy": "Kopijuoti Callback URL",
+        "copied": "Callback URL nukopijuotas",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "Rodomas jūsų programos puslapyje",
+        "next": "Toliau",
+        "allow": "Leisti Thingiverse",
+        "allowHint": "Thingiverse paprašys leisti jūsų programai.",
+        "waiting": "Laukiama Thingport Grab…",
+        "timedOut": "Į šį prisijungimą laiku neatsakyta. Pradėkite jį iš naujo.",
+        "noGrab": "Neturite Grab? Įklijuokite adresą, į kurį pateksite",
+        "pastePlaceholder": "https://www.thingiverse.com/#…access_token=…",
+        "save": "Išsaugoti",
+        "back": "Atgal",
+        "connectedAs": "Prijungta kaip {{account}}",
+        "connectedNote": "Ja naudojamasi skelbiant Thingiverse, o importuojant – kol administratorius nenustatė App Token.",
+        "expired": "Thingiverse atmetė jūsų prisijungimą",
+        "expiredNote": "Vėl leiskite savo programą Thingiverse, kad galėtumėte toliau skelbti ir importuoti.",
+        "reconnect": "Prijungti iš naujo",
+        "disconnect": "Atjungti",
+        "disconnectTitle": "Atjungti jūsų Thingiverse paskyrą?",
+        "disconnectMessage": "Thingport pamirš jūsų Thingiverse prisijungimą. Programos prieigą galite pašalinti ir thingiverse.com.",
+        "done": "Baigta"
       },
       "about": {
         "summary": "Viena seniausių ir didžiausių naudotojų sukurtų 3D spausdinimo dizainų bibliotekų; dauguma jų nemokami ir atvirai licencijuoti.",
-        "signIn": "Vienas programėlės raktas visiems, jį nustato administratorius.",
-        "grab": "Patogu importuoti iš Thingiverse puslapių, bet nebūtina.",
+        "signIn": "Vienas programėlės raktas visiems, jį nustato administratorius, arba jūsų pačių Thingiverse paskyra.",
+        "grab": "Patogu importuoti iš Thingiverse puslapių ir prijungti savo paskyrą, bet nebūtina.",
         "setup": [
           "Prisijunkite prie thingiverse.com ir atverkite thingiverse.com/apps/create.",
           "Sukurkite programėlę, kuriai nereikia peradresavimo adreso, pvz., Desktop app, ir nukopijuokite jos App Token.",
@@ -9081,6 +9184,68 @@
       },
       "sync": {
         "notConnected": "Prijunkite VoxelShare skiltyje Konfigūracija > Šaltiniai arba apsilankykite jame su Thingport Grab, kad čia matytumėte savo kolekcijas ir pamėgtus modelius."
+      }
+    },
+    "youmagine": {
+      "connect": {
+        "steps": [
+          "Paprasčiausia: su Thingport Grab tiesiog atverkite youmagine.com prisijungę. Jis prijungs jūsų paskyrą ir atsiųs naują prisijungimą kaskart, kai jis ten pasikeis.",
+          "Arba rankiniu būdu: prisijunkite prie youmagine.com ir atverkite naršyklės kūrėjo įrankius (F12).",
+          "Skiltyje Network iš naujo įkelkite puslapį, spustelėkite bet kurią youmagine.com užklausą, nukopijuokite jos Cookie antraštę ir įklijuokite ją žemiau. Prisijungimas yra jos slapukas youmagine_com_session_01."
+        ],
+        "placeholder": "Prisijungus siųstos youmagine.com užklausos Cookie antraštė"
+      },
+      "status": {
+        "notConnected": "YouMagine failus duoda tik prisijungusiems naudotojams, įskaitant ir nemokamus modelius. Prijunkite paskyrą, kad galėtumėte juos importuoti ir matyti norų sąrašą.",
+        "expired": "Prisijungimo galiojimas baigėsi. Prisijunkite youmagine.com su Thingport Grab arba vėl prijunkite YouMagine skiltyje Konfigūracija → Šaltiniai.",
+        "expiredStatus": "Prisijungimas nebegalioja",
+        "disabledReason": "YouMagine: prijunkite paskyrą skiltyje Konfigūracija → Šaltiniai"
+      },
+      "about": {
+        "summary": "3D spausdinimo bendruomenė, kurią 2013 m. įkūrė Ultimaker, dabar skirta RC: spausdinamos automobilių, sunkvežimių, valčių ir lėktuvų dalys bei ištisi rinkiniai, kuriuos kūrėjai parduoda arba dovanoja.",
+        "signIn": "Jūsų pačių prisijungimas, failams ir norų sąrašui.",
+        "grab": "Atsiunčia jūsų prisijungimą, kai lankotės youmagine.com, ir pažymi mokamus modelius, kurių nepirkote.",
+        "setup": [
+          "Įdiekite Thingport Grab, įjunkite jį YouMagine ir atverkite youmagine.com prisijungę.",
+          "Rankiniu būdu: nukopijuokite prisijungus siųstos youmagine.com užklausos Cookie antraštę ir įklijuokite ją skiltyje Konfigūracija → Šaltiniai."
+        ]
+      },
+      "admin": {
+        "description": "Modeliai ir kiekvieno naudotojo norų sąrašas. Failams ir norų sąrašui reikia paties naudotojo prisijungimo; modelių puslapiai skaitomi ir be jo. Importuojami nemokami ir dovanojami modeliai, mokamas tik nupirktas."
+      },
+      "sync": {
+        "notConnected": "Prijunkite YouMagine skiltyje Konfigūracija > Šaltiniai arba apsilankykite jame su Thingport Grab, kad čia matytumėte savo norų sąrašą."
+      }
+    },
+    "redpah": {
+      "connect": {
+        "steps": [
+          "Paprasčiausia: su Thingport Grab tiesiog atverkite redpah.com prisijungę. Jis prijungs jūsų paskyrą ir atsiųs naują prisijungimą kaskart, kai ten vėl prisijungsite.",
+          "Arba rankiniu būdu: prisijunkite prie redpah.com ir atverkite naršyklės kūrėjo įrankius (F12).",
+          "Skiltyje Application (Chrome, Edge) arba Storage (Firefox) → Local Storage → redpah.com nukopijuokite redpah_auth_token reikšmę ir įklijuokite ją žemiau: skaičius, | ir ilga raidžių bei skaitmenų eilutė."
+        ],
+        "placeholder": "redpah_auth_token reikšmė"
+      },
+      "status": {
+        "notConnected": "Prijunkite paskyrą, kad Thingport matytų jūsų pamėgtus Redpah modelius ir importuotų nupirktus. Nemokami modeliai importuojami ir be jos.",
+        "expired": "Prisijungimo galiojimas baigėsi. Prisijunkite redpah.com su Thingport Grab arba vėl prijunkite Redpah skiltyje Konfigūracija → Šaltiniai.",
+        "expiredStatus": "Prisijungimas nebegalioja",
+        "disabledReason": "Redpah: prijunkite paskyrą skiltyje Konfigūracija → Šaltiniai"
+      },
+      "about": {
+        "summary": "3D spausdinimo failų prekyvietė su raudonu drambliu logotipe: nemokami ir mokami kūrėjų modeliai – nuo papuošalų ir meno iki buities taisymų ir žaislų.",
+        "signIn": "Nemokamiems modeliams nereikia; prisijungimas prideda pamėgtus ir nupirktus modelius.",
+        "grab": "Atsiunčia jūsų prisijungimą, kai lankotės redpah.com, ir pažymi mokamus modelius, kurių nenupirkote.",
+        "setup": [
+          "Importuokite bet kurio nemokamo modelio nuorodą; prisijungti nereikia.",
+          "Pamėgtiems ir nupirktiems modeliams: įdiekite Thingport Grab, įjunkite jį Redpah ir atverkite redpah.com prisijungę."
+        ]
+      },
+      "admin": {
+        "description": "Modeliai ir kiekvieno naudotojo pamėgti modeliai. Nemokami modeliai importuojami be prisijungimo; pamėgtiems ir nupirktiems reikia naudotojo paties. Mokamas modelis importuojamas tik jį nupirkus."
+      },
+      "sync": {
+        "notConnected": "Prijunkite Redpah skiltyje Konfigūracija > Šaltiniai arba apsilankykite jame su Thingport Grab, kad čia matytumėte pamėgtus modelius."
       }
     }
   }

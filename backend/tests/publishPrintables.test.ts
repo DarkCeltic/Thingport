@@ -10,6 +10,7 @@ import { licenseData } from "../src/services/licenseService";
 import { PENDING_STORAGE_PATH } from "../src/modelFiles/pending";
 import { cancelPublishJob, kickPublishRunner, publishTiming } from "../src/services/publish";
 import { crc32c } from "../src/utils/crc32c";
+import { moveModelOnFirstFile } from "./helpers/publishMove";
 
 // Publishing to Printables against its recorded answers: what its upload page calls on its GraphQL API, and the
 // storage its files go to, with the sign-in Thingport Grab sends. The real site is never called.
@@ -301,6 +302,15 @@ describe("publishing a model to Printables", () => {
     expect(calls.filter((c) => c.op !== "Licenses" && c.op !== "Categories")).toEqual([]);
   });
 
+  it("reads the model's files where they are now, though they moved as the run went", async () => {
+    const printId = await model();
+    const body = await answers(printId);
+    const moving = moveModelOnFirstFile(printId);
+    const job = await finish((await start(printId, body)).body.id);
+    expect(moving.moved()).toBe(true);
+    expect(job).toMatchObject({ status: "done" });
+  });
+
   it("saves a draft with the files in their folders and the pictures, as the user", async () => {
     const printId = await model();
     const res = await start(printId, await answers(printId));
@@ -439,7 +449,14 @@ describe("publishing a model to Printables", () => {
       .set(auth())
       .send({ token: jwt(Math.floor(Date.now() / 1000) + 7200) });
     expect(sent.status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Woken after the answer, in the background: waited for, not a set time, which a busy test run can outlast.
+    await vi.waitFor(
+      async () => {
+        const run = await prisma.publishJob.findUniqueOrThrow({ where: { id } });
+        expect(run.nextRunAt === null || run.status !== "reviewing").toBe(true);
+      },
+      { timeout: 5000, interval: 20 },
+    );
     expect(await finish(id)).toMatchObject({ status: "done" });
     publishTiming.recheckMs = 0;
     expect((await request(app).get("/api/providers/printables/connection/publish").set(auth())).body).toMatchObject({

@@ -1174,7 +1174,7 @@
         "paid": "付费",
         "setupTitle": "{{name}} 需要设置",
         "setup": {
-          "thingiverseToken": "它的列表需要实例的 Thingiverse App Token，由管理员在模型网站设置中添加。",
+          "thingiverseToken": "它的列表需要登录 Thingiverse：由管理员添加的实例 App Token，或你自己的 Thingiverse 账号。",
           "myminifactoryKey": "它的列表需要实例的 MyMiniFactory API 密钥，由管理员在模型网站设置中添加。",
           "cults3dKey": "它的列表需要你的 Cults3D 昵称和 API 密钥，可在“配置 → 模型网站”中添加。"
         },
@@ -1546,6 +1546,8 @@
             "problems": {
               "not_writable": "Thingport 无法写入其存储文件夹。请检查卷是否已挂载、是否为只读，以及 PUID/PGID 是否与文件夹的所有者一致。",
               "low_space": "存储空间快用完了。存满后，新的上传和导入都会失败：请释放空间，或为卷分配更多空间。",
+              "unsettled_operations": "部分模型文件的更改在重启后未能完成。Thingport 会在下次启动时重试，并保持相关文件不变。",
+              "mismatched_files": "某次模型更改本应删除或在失败后撤回的部分文件已被其他操作改动，因此保留在原处。",
               "timeout": "检查存储文件夹耗时过长。网络共享可能很慢或不可用。"
             }
           },
@@ -3782,6 +3784,11 @@
         "restore": "恢复原大小",
         "close": "关闭"
       },
+      "bookmark": {
+        "add": "为工具添加书签",
+        "remove": "移除书签",
+        "failed": "更新书签失败，请重试。"
+      },
       "about": {
         "version": "版本 {{version}}",
         "source": "来源",
@@ -5054,6 +5061,18 @@
       "mute": "静音",
       "unmute": "取消静音",
       "join": "加入",
+      "partnerRooms": "伙伴实例的聊天室",
+      "partnerRoomsHelp": "已连接的 Thingport 实例上的公开聊天室。每个聊天室都保留在托管它的实例上；加入后可以看到它最近的消息。",
+      "searchRooms": "搜索聊天室",
+      "filterByInstance": "实例",
+      "allInstances": "全部",
+      "joined": "已加入",
+      "joinRoom": "加入 {{instance}} 上的 {{name}}",
+      "openRoom": "打开 {{instance}} 上的 {{name}}",
+      "memberCount_other": "{{count}} 名成员",
+      "noPartnerRooms": "已连接的实例还没有公开聊天室。",
+      "noRoomsFound": "没有匹配的聊天室。",
+      "partnerRoomsFailed": "无法加载聊天室。",
       "leave": "退出聊天室",
       "members": "成员",
       "membersOf": "{{name}} 的成员",
@@ -5982,6 +6001,7 @@
       "title": "发布到 {{site}}",
       "help": "将模型发送到 {{site}}：包括它的信息、图片和打印配置，每个 3MF 都按网站的要求处理。这里的模型不会改变。",
       "loadFailed": "无法加载发布所需的内容。请重试。",
+      "connect": "连接",
       "back": "上一步",
       "next": "下一步",
       "publish": "发布",
@@ -6000,6 +6020,7 @@
         "category": "{{site}} 上的分类",
         "tags": "标签",
         "tagsHint": "输入后按回车",
+        "listedTags": "只保留 {{site}} 上已有的标签。",
         "license": "许可证",
         "licenseLocked": "改编作品沿用原作的许可证。",
         "origin": "来源",
@@ -6035,7 +6056,7 @@
         "checking": "检查中…",
         "ready": "就绪",
         "fixed": "已在副本中修复：{{fix}}",
-        "slicer": "请在 Bambu Studio 中修复：{{problem}}",
+        "slicer": "请在 {{slicer}} 中修复：{{problem}}",
         "cannot": "无法发布：{{problem}}",
         "printer": "打印机",
         "pickPrinter": "选择要发布到的打印机",
@@ -6054,15 +6075,23 @@
         "overlapping-objects": "对象相互打印重叠",
         "no-tower-position": "没有擦料塔位置",
         "tower-in-the-way": "擦料塔挡住了",
-        "off-bed": "对象超出热床"
+        "off-bed": "对象超出热床",
+        "several-filaments": "使用多种耗材打印",
+        "several-plates": "包含多个盘",
+        "no-material-preset": "没有适合其耗材的预设",
+        "height-ranges": "含有高度范围设置"
       },
       "fix": {
-        "convert": "已转换为 Bambu Studio",
-        "retag": "已标为 Bambu Studio",
-        "retarget": "已改用 Bambu 预设",
+        "convert": "已转换为 {{slicer}}",
+        "retag": "已标为 {{slicer}}",
+        "retarget": "已改用 {{slicer}} 预设",
         "set-nozzle": "已注明喷嘴",
         "merge-objects": "对象已合并为一个",
-        "place-tower": "擦料塔已移动"
+        "place-tower": "擦料塔已移动",
+        "one-filament": "以单一耗材打印，颜色丢失",
+        "split-plates": "每个盘单独发送",
+        "nearest-preset": "使用最接近的预设打印，耗材设置丢失",
+        "drop-height-ranges": "高度范围设置丢失"
       },
       "send": {
         "as": "发送方式",
@@ -6070,7 +6099,7 @@
         "private": "私密",
         "public": "公开",
         "draftHelp": "以草稿形式留在 {{site}}，包含第一个打印配置，供你在那里完成。",
-        "privateHelp": "只对你发布：{{site}} 会在几分钟内检查。准备好后在那里设为公开。",
+        "privateHelp": "{{site}} 检查后只对你发布。准备好后在那里设为公开。",
         "publicHelp": "{{site}} 会先审核公开模型再让其他人看到：需要更长时间，并要求每个打印件的真实照片。",
         "summary": "{{title}}: {{profiles}}, {{pictures}}",
         "profiles_other": "{{count}} 个打印配置",
@@ -6079,9 +6108,13 @@
       "missing": {
         "title": "请填写标题",
         "titleLong": "请缩短标题",
-        "tagLong": "请缩短超过 100 个字符的标签",
-        "descriptionLong": "请将描述缩短至 100,000 个字符以内",
+        "tagLong": "请缩短超过 {{tagMax}} 个字符的标签",
+        "tagCount": "标签最多 {{max}} 个",
+        "description": "请填写描述",
+        "descriptionLong": "请将描述缩短至 {{descriptionMax, number}} 个字符以内",
+        "descriptionPicturesOnly": "请在描述中添加文字：此 Thingport 实例中的图片和 HTML 不会发送到那里",
         "category": "请选择分类",
+        "source": "请选择此网站接受的来源",
         "license": "请选择许可证",
         "originalUrl": "请填写原作链接",
         "pictures": "请选择图片",
@@ -6107,7 +6140,8 @@
         "failed": "无法开始发布。请重试。",
         "PUBLISH_RUNNING": "它已在那里发布中。",
         "LICENSE_LOCKED": "改编作品沿用原作的许可证。",
-        "SITE_LINK_LIMIT": "此模型已有 30 个链接：请移除一个后再发布。"
+        "SITE_LINK_LIMIT": "此模型已有 30 个链接：请移除一个后再发布。",
+        "DESCRIPTION_PICTURES_ONLY": "描述在那里不会显示任何内容：此 Thingport 实例中的图片和 HTML 不会发送过去。请添加文字。"
       },
       "progress": {
         "queued": "等待开始",
@@ -6141,10 +6175,36 @@
         "profile-gone": "打印配置的文件已不存在。",
         "not-publishable": "打印配置的文件无法发送到 {{site}}：它已切片、无法读取或没有打印设置。",
         "license-not-offered": "{{site}} 不提供该许可证。",
+        "no-description": "{{site}} 需要带文字的描述：此 Thingport 实例中的图片不会发送到那里。",
+        "made-unknown": "Thingport 无法确定 {{site}} 是否已创建该模型：再次发布前，请在你的 {{site}} 账号中查找未发布的模型。",
+        "left-public": "{{site}} 已创建该模型，但没有将其设为私密：在你将其设为私密或删除之前，任何人都能在那里看到它。",
+        "description-long": "以纯文本计（每个链接都写出其地址），描述对 {{site}} 来说太长了：请缩短。",
+        "other-account": "你登录的 {{site}} 账号不是开始发布时的那个：请重新发布，发送到当前账号。",
         "link-failed": "模型已在 {{site}} 上，但无法将其页面添加到模型的链接中。",
         "siteSaid": "{{site}} 回复：{{message}}"
       },
       "actionMany": "发布到…",
+      "multi": {
+        "action": "多个网站…",
+        "title": "发布到多个网站",
+        "sites": "要发布的网站",
+        "going": "它已在发往 {{site}} 的路上",
+        "checkFailed": "无法检查打印配置",
+        "checkAgain": "重新检查",
+        "siteFailed": "无法加载 {{site}} 所需的内容。请重试。",
+        "finding": "正在确认是否已开始…",
+        "noSites": "勾选要发布的网站。",
+        "noSharedLicense": "没有一个许可被所有勾选的网站提供。取消勾选一个，或单独发布到那里。",
+        "firstPictures": "{{site}} 只取前 {{count}} 张。",
+        "ready": "就绪",
+        "publishTo_other": "发布到 {{count}} 个网站",
+        "steps": {
+          "details": "信息",
+          "pictures": "图片",
+          "profiles": "配置和文件",
+          "send": "发送"
+        }
+      },
       "files": {
         "count": "{{count}} / {{total}} 个文件",
         "include": "发布 {{name}}",
@@ -7489,12 +7549,49 @@
       },
       "status": {
         "adminOnly": "只有此 Thingport 实例的管理员可以进行设置。",
-        "disabledReason": "Thingiverse：管理员尚未配置 API 密钥"
+        "disabledReason": "Thingiverse：管理员尚未配置 API 密钥",
+        "ownAccount": "已用你自己的账号连接：{{account}}",
+        "notConnected": "未连接：从此菜单连接你自己的 Thingiverse 账号，或请管理员添加 App Token"
+      },
+      "account": {
+        "menu": "你的 Thingiverse 账号",
+        "title": "连接你的 Thingiverse 账号",
+        "guide": "设置指南",
+        "steps": {
+          "app": "你的应用",
+          "allow": "授权"
+        },
+        "createApp": "在以下页面按这些设置创建应用：",
+        "name": "名称",
+        "nameValue": "任意，例如 Thingport",
+        "callback": "Callback URL",
+        "copy": "复制 Callback URL",
+        "copied": "已复制 Callback URL",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "显示在你的应用页面上",
+        "next": "下一步",
+        "allow": "在 Thingiverse 上授权",
+        "allowHint": "Thingiverse 会请你授权你的应用。",
+        "waiting": "正在等待 Thingport Grab…",
+        "timedOut": "此次登录未及时得到响应，请重新开始。",
+        "noGrab": "没有 Grab？粘贴你跳转到的地址",
+        "pastePlaceholder": "https://www.thingiverse.com/#…access_token=…",
+        "save": "保存",
+        "back": "返回",
+        "connectedAs": "已连接：{{account}}",
+        "connectedNote": "发布到 Thingiverse 时会用它；管理员未设置 App Token 时，导入也会用它。",
+        "expired": "Thingiverse 拒绝了你的登录信息",
+        "expiredNote": "请在 Thingiverse 上重新授权你的应用，以便继续发布和导入。",
+        "reconnect": "重新连接",
+        "disconnect": "断开连接",
+        "disconnectTitle": "要断开你的 Thingiverse 账号吗？",
+        "disconnectMessage": "Thingport 会忘记你的 Thingiverse 登录信息。你也可以在 thingiverse.com 上移除应用的访问权限。",
+        "done": "完成"
       },
       "about": {
         "summary": "历史最悠久、规模最大的用户自制 3D 打印设计库之一，大多数作品免费且采用开放许可协议。",
-        "signIn": "由管理员设置一个所有人共用的 App Token。",
-        "grab": "方便从 Thingiverse 的页面导入，但并非必需。",
+        "signIn": "由管理员设置一个所有人共用的 App Token，或使用你自己的 Thingiverse 账号。",
+        "grab": "方便从 Thingiverse 的页面导入，也能连接你自己的账号，但并非必需。",
         "setup": [
           "登录 thingiverse.com，然后打开 thingiverse.com/apps/create。",
           "创建一个无需重定向 URL 的应用类型（例如 Desktop app），并复制其 App Token。",
@@ -8227,6 +8324,68 @@
       },
       "sync": {
         "notConnected": "在“配置 > 模型网站”中连接 VoxelShare，或在装有 Thingport Grab 的浏览器中访问它，即可在这里看到你的合集和点赞。"
+      }
+    },
+    "youmagine": {
+      "connect": {
+        "steps": [
+          "最简单的方法：装好 Thingport Grab 后，在已登录状态下打开 youmagine.com 即可。它会连接你的账号，并在你在该网站的登录信息变化时发送新的登录信息。",
+          "或手动操作：登录 youmagine.com，然后打开浏览器的开发者工具（F12）。",
+          "切换到网络（Network）标签页，刷新页面，点击任意一个 youmagine.com 请求，复制它的 Cookie 请求头，然后粘贴到下方。其中的 youmagine_com_session_01 Cookie 就是登录信息。"
+        ],
+        "placeholder": "已登录的 youmagine.com 请求的 Cookie 请求头"
+      },
+      "status": {
+        "notConnected": "YouMagine 只向已登录用户提供文件，免费模型也不例外。连接账号后，即可导入这些模型并读取你的心愿单。",
+        "expired": "登录信息已过期。请在装有 Thingport Grab 的浏览器中登录 youmagine.com，或在“配置 → 模型网站”中重新连接 YouMagine。",
+        "expiredStatus": "登录信息已过期",
+        "disabledReason": "YouMagine：请在“配置 → 模型网站”中连接你的账号"
+      },
+      "about": {
+        "summary": "由 Ultimaker 于 2013 年创办的 3D 打印社区，如今专注于遥控模型：可打印的汽车、卡车、船和飞机零件以及整套套件，由设计者出售或免费赠送。",
+        "signIn": "你自己的登录信息，用于下载文件和读取你的心愿单。",
+        "grab": "你访问 youmagine.com 时，它会发送你的登录信息，并标出你尚未购买的付费模型。",
+        "setup": [
+          "安装 Thingport Grab，在 YouMagine 上启用它，然后在已登录状态下打开 youmagine.com。",
+          "手动操作：复制已登录的 youmagine.com 请求的 Cookie 请求头，粘贴到“配置 → 模型网站”中。"
+        ]
+      },
+      "admin": {
+        "description": "模型及每个用户的心愿单。文件和心愿单都需要用户自己的登录信息；模型页面无需登录即可读取。免费和赠送的模型可以导入，付费模型需购买后才能导入。"
+      },
+      "sync": {
+        "notConnected": "在“配置 > 模型网站”中连接 YouMagine，或在装有 Thingport Grab 的浏览器中访问它，即可在这里看到你的心愿单。"
+      }
+    },
+    "redpah": {
+      "connect": {
+        "steps": [
+          "最简单的方法：装好 Thingport Grab 后，在已登录状态下打开 redpah.com 即可。它会连接你的账号，并在你每次重新登录该网站时发送新的登录信息。",
+          "或手动操作：登录 redpah.com，然后打开浏览器的开发者工具（F12）。",
+          "在 Chrome、Edge 的应用（Application）或 Firefox 的存储（Storage）→ 本地存储（Local Storage）→ redpah.com 中，复制 redpah_auth_token 的值，粘贴到下方：它由一个数字、一个 | 和一长串字母与数字组成。"
+        ],
+        "placeholder": "redpah_auth_token 的值"
+      },
+      "status": {
+        "notConnected": "连接账号后即可读取你在 Redpah 上的点赞，并导入你购买的模型。无需连接也能导入其免费模型。",
+        "expired": "登录信息已过期。请在装有 Thingport Grab 的浏览器中登录 redpah.com，或在“配置 → 模型网站”中重新连接 Redpah。",
+        "expiredStatus": "登录信息已过期",
+        "disabledReason": "Redpah：请在“配置 → 模型网站”中连接你的账号"
+      },
+      "about": {
+        "summary": "以一头红色大象为标志的 3D 打印文件市场：设计师出售或免费提供的模型，从首饰和艺术品到家居修补和玩具。",
+        "signIn": "免费模型无需登录；登录后可加入你的点赞和已购模型。",
+        "grab": "在你访问 redpah.com 时发送你的登录信息，并标出你尚未购买的付费模型。",
+        "setup": [
+          "导入任意免费模型的链接，无需登录。",
+          "如需点赞和已购模型：安装 Thingport Grab，在 Redpah 上启用它，并在已登录状态下打开 redpah.com。"
+        ]
+      },
+      "admin": {
+        "description": "模型及每个用户的点赞。免费模型无需登录即可导入；点赞和已购模型需要用户自己的登录信息。付费模型须购买后才能导入。"
+      },
+      "sync": {
+        "notConnected": "在“配置 > 模型网站”中连接 Redpah，或在装有 Thingport Grab 的浏览器中访问它，即可在这里看到你的点赞。"
       }
     }
   }

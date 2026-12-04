@@ -12,7 +12,7 @@ import type { LicenseOption } from "../../api/prints";
 import type { PublishRules } from "../../providers/_lib/types.generated";
 import Segmented from "../controls/Segmented";
 import HelpTip from "../HelpTip";
-import { DESCRIPTION_MAX, isWebLink, licensesFor, TAG_MAX } from "./publishSteps";
+import { descriptionMaxOf, isWebLink, licensesFor, showsNothing, tagCount, tagMaxOf } from "./publishSteps";
 
 type Props = {
   form: PublishForm;
@@ -51,8 +51,11 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
   // Counted as it's sent, trimmed; what's typed stays as it is, spaces between words and all.
   const titleLength = input.title.trim().length;
   const summaryLength = input.summary.trim().length;
-  const longTag = input.tags.some((tag) => tag.trim().length > TAG_MAX);
-  const longDescription = input.description.length > DESCRIPTION_MAX;
+  const longTag = input.tags.some((tag) => tag.trim().length > tagMaxOf(rules));
+  const manyTags = Boolean(rules.tagsMax && tagCount(input.tags) > rules.tagsMax);
+  const descriptionMax = descriptionMaxOf(rules);
+  const longDescription = input.description.length > descriptionMax;
+  const noWords = Boolean(rules.descriptionRequired) && showsNothing(input.description);
 
   const originHelp = t(fromSource ? "publish.details.fromSourceHelp" : "publish.details.originHelp");
 
@@ -71,6 +74,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
     <Stack spacing={2}>
       <TextField
         size="small"
+        required
         label={t("publish.details.title")}
         value={input.title}
         onChange={(event) => onChange({ title: event.target.value })}
@@ -81,6 +85,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
       {rules.summaryMax && (
         <TextField
           size="small"
+          required
           label={t("publish.details.summary")}
           value={input.summary}
           onChange={(event) => onChange({ summary: event.target.value })}
@@ -94,16 +99,21 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
         multiline
         minRows={3}
         maxRows={8}
+        required={Boolean(rules.descriptionRequired)}
         label={t("publish.details.description")}
         value={input.description}
         onChange={(event) => onChange({ description: event.target.value })}
-        error={longDescription}
+        error={longDescription || noWords}
         helperText={
           longDescription
-            ? t("publish.missing.descriptionLong")
-            : input.source === "remix" && !rules.remixNote
-              ? t("publish.details.remixNote", { site })
-              : undefined
+            ? t("publish.missing.descriptionLong", { descriptionMax })
+            : noWords
+              ? t("publish.missing.descriptionPicturesOnly")
+              : input.source === "remix" && !rules.remixNote
+                ? t("publish.details.remixNote", { site })
+                : rules.descriptionMax
+                  ? count(input.description.length, rules.descriptionMax)
+                  : undefined
         }
       />
       <Autocomplete
@@ -114,7 +124,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
         value={category}
         onChange={(_event, next) => onChange({ category_id: next?.id ?? null })}
         isOptionEqualToValue={(a, b) => a.id === b.id}
-        renderInput={(params) => <TextField {...params} label={t("publish.details.category", { site })} />}
+        renderInput={(params) => <TextField {...params} required label={t("publish.details.category", { site })} />}
       />
       <Autocomplete
         size="small"
@@ -133,8 +143,16 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
             {...params}
             label={t("publish.details.tags")}
             placeholder={t("publish.details.tagsHint")}
-            error={longTag}
-            helperText={longTag ? t("publish.missing.tagLong") : undefined}
+            error={longTag || manyTags}
+            helperText={
+              longTag
+                ? t("publish.missing.tagLong", { tagMax: tagMaxOf(rules) })
+                : manyTags
+                  ? t("publish.missing.tagCount", { max: rules.tagsMax })
+                  : rules.listedTagsOnly
+                    ? t("publish.details.listedTags", { site })
+                    : undefined
+            }
           />
         )}
       />
@@ -169,6 +187,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
       {input.source !== "original" && (
         <TextField
           size="small"
+          required
           label={t("publish.details.originalUrl")}
           value={input.original_url ?? ""}
           onChange={(event) => onChange({ original_url: event.target.value })}
@@ -186,6 +205,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
           size="small"
           multiline
           minRows={2}
+          required
           label={t("publish.details.changes")}
           value={input.remix_note}
           onChange={(event) => onChange({ remix_note: event.target.value })}
@@ -194,6 +214,7 @@ export default function DetailsStep({ form, input, rules, licenses, site, onChan
       <TextField
         select
         size="small"
+        required
         label={t("publish.details.license")}
         value={allowed.includes(input.license) ? input.license : ""}
         onChange={(event) => onChange({ license: event.target.value })}

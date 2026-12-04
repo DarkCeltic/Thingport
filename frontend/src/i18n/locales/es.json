@@ -1274,7 +1274,7 @@
         "paid": "De pago",
         "setupTitle": "{{name}} necesita configuración",
         "setup": {
-          "thingiverseToken": "Su lista necesita el App Token de Thingiverse de la instancia, que un administrador añade en los ajustes de proveedores.",
+          "thingiverseToken": "Su lista necesita un acceso a Thingiverse: el App Token de la instancia, que añade un administrador, o tu propia cuenta de Thingiverse.",
           "myminifactoryKey": "Su lista necesita la clave API de MyMiniFactory de la instancia, que un administrador añade en los ajustes de proveedores.",
           "cults3dKey": "Su lista necesita tu apodo y clave API de Cults3D, que se añaden en Proveedores de la Configuración."
         },
@@ -1670,6 +1670,8 @@
             "problems": {
               "not_writable": "Thingport no puede escribir en su carpeta de almacenamiento. Comprueba que el volumen esté montado, que no sea de solo lectura y que PUID/PGID coincidan con el propietario de la carpeta.",
               "low_space": "Queda poco espacio de almacenamiento. Las nuevas subidas e importaciones fallarán cuando se llene: libera espacio o amplía el volumen.",
+              "unsettled_operations": "Algunos cambios en archivos de modelos no se pudieron cerrar tras un reinicio. Thingport lo vuelve a intentar en el próximo arranque y deja como están los archivos afectados.",
+              "mismatched_files": "Algunos archivos que un cambio en un modelo debía quitar, o deshacer tras fallar, habían sido modificados por otra cosa entretanto, así que se dejaron donde están.",
               "timeout": "La comprobación de la carpeta de almacenamiento ha tardado demasiado. Puede que un recurso compartido de red vaya lento o no esté disponible."
             }
           },
@@ -4117,6 +4119,11 @@
         "restore": "Volver a su tamaño",
         "close": "Cerrar"
       },
+      "bookmark": {
+        "add": "Marcar herramienta",
+        "remove": "Quitar marcador",
+        "failed": "No se pudo actualizar el marcador. Inténtalo de nuevo."
+      },
       "about": {
         "version": "Versión {{version}}",
         "source": "Origen",
@@ -5467,6 +5474,20 @@
       "mute": "Silenciar",
       "unmute": "Activar sonido",
       "join": "Unirse",
+      "partnerRooms": "Salas de instancias asociadas",
+      "partnerRoomsHelp": "Salas públicas de instancias de Thingport conectadas. Cada una sigue en la instancia que la aloja; al unirte verás sus últimos mensajes.",
+      "searchRooms": "Buscar salas",
+      "filterByInstance": "Instancia",
+      "allInstances": "Todas",
+      "joined": "Unido",
+      "joinRoom": "Unirse a {{name}} en {{instance}}",
+      "openRoom": "Abrir {{name}} en {{instance}}",
+      "memberCount_one": "{{count}} miembro",
+      "memberCount_many": "{{count}} miembros",
+      "memberCount_other": "{{count}} miembros",
+      "noPartnerRooms": "Las instancias conectadas aún no tienen salas públicas.",
+      "noRoomsFound": "Ninguna sala coincide.",
+      "partnerRoomsFailed": "No se pudieron cargar las salas.",
       "leave": "Salir de la sala",
       "members": "Miembros",
       "membersOf": "Miembros de {{name}}",
@@ -6448,6 +6469,7 @@
       "title": "Publicar en {{site}}",
       "help": "Envía el modelo a {{site}}: sus datos, imágenes y perfiles de impresión, cada 3MF como lo necesita el sitio. El modelo aquí no cambia.",
       "loadFailed": "No se pudo cargar lo que necesita la publicación. Inténtalo de nuevo.",
+      "connect": "Conectar",
       "back": "Atrás",
       "next": "Siguiente",
       "publish": "Publicar",
@@ -6466,6 +6488,7 @@
         "category": "Categoría en {{site}}",
         "tags": "Etiquetas",
         "tagsHint": "Escribe y pulsa Intro",
+        "listedTags": "Solo se conservan las etiquetas que ya existen en {{site}}.",
         "license": "Licencia",
         "licenseLocked": "Un remix mantiene la licencia del original.",
         "origin": "Origen",
@@ -6501,7 +6524,7 @@
         "checking": "Comprobando…",
         "ready": "Listo",
         "fixed": "Corregido en la copia: {{fix}}",
-        "slicer": "Corrígelo en Bambu Studio: {{problem}}",
+        "slicer": "Corrígelo en {{slicer}}: {{problem}}",
         "cannot": "No se puede publicar: {{problem}}",
         "printer": "Impresora",
         "pickPrinter": "Elige la impresora para la que publicarlo",
@@ -6520,15 +6543,23 @@
         "overlapping-objects": "los objetos se imprimen unos dentro de otros",
         "no-tower-position": "sin posición para la torre de purga",
         "tower-in-the-way": "la torre de purga estorba",
-        "off-bed": "objetos fuera de la cama"
+        "off-bed": "objetos fuera de la cama",
+        "several-filaments": "se imprime con varios filamentos",
+        "several-plates": "tiene varias placas",
+        "no-material-preset": "sin perfil para su material",
+        "height-ranges": "tiene ajustes para un rango de alturas"
       },
       "fix": {
-        "convert": "convertido a Bambu Studio",
-        "retag": "marcado como de Bambu Studio",
-        "retarget": "pasado a perfiles de Bambu",
+        "convert": "convertido a {{slicer}}",
+        "retag": "marcado como de {{slicer}}",
+        "retarget": "pasado a perfiles de {{slicer}}",
         "set-nozzle": "boquilla indicada",
         "merge-objects": "objetos unidos en uno",
-        "place-tower": "torre de purga movida"
+        "place-tower": "torre de purga movida",
+        "one-filament": "impreso en un solo filamento, se pierden los colores",
+        "split-plates": "cada placa enviada por separado",
+        "nearest-preset": "impreso con el perfil más cercano, se pierden los ajustes del material",
+        "drop-height-ranges": "se pierden los ajustes por rango de alturas"
       },
       "send": {
         "as": "Enviar como",
@@ -6536,7 +6567,7 @@
         "private": "Privado",
         "public": "Público",
         "draftHelp": "Se queda en {{site}} como borrador con el primer perfil de impresión, para que lo termines allí.",
-        "privateHelp": "Publicado solo para ti: {{site}} lo comprueba en unos minutos. Hazlo público allí cuando quieras.",
+        "privateHelp": "Publicado solo para ti, cuando {{site}} lo haya comprobado. Hazlo público allí cuando quieras.",
         "publicHelp": "{{site}} revisa los modelos públicos antes de que nadie los vea: tarda más y pide fotos reales de cada impresión.",
         "summary": "{{title}}: {{profiles}}, {{pictures}}",
         "profiles_one": "{{count}} perfil de impresión",
@@ -6549,9 +6580,13 @@
       "missing": {
         "title": "Ponle un título",
         "titleLong": "Acorta el título",
-        "tagLong": "Acorta las etiquetas de más de 100 caracteres",
-        "descriptionLong": "Acorta la descripción a 100.000 caracteres",
+        "tagLong": "Acorta las etiquetas de más de {{tagMax}} caracteres",
+        "tagCount": "Usa como máximo {{max}} etiquetas",
+        "description": "Escribe una descripción",
+        "descriptionLong": "Acorta la descripción a {{descriptionMax, number}} caracteres",
+        "descriptionPicturesOnly": "Añade texto a la descripción: las imágenes de esta instancia de Thingport y el HTML no se envían allí",
         "category": "Elige una categoría",
+        "source": "Elige un origen que acepte este sitio",
         "license": "Elige una licencia",
         "originalUrl": "Indica el enlace del original",
         "pictures": "Elige las imágenes",
@@ -6577,7 +6612,8 @@
         "failed": "No se pudo empezar a publicar. Inténtalo de nuevo.",
         "PUBLISH_RUNNING": "Ya se está publicando allí.",
         "LICENSE_LOCKED": "Un remix mantiene la licencia del original.",
-        "SITE_LINK_LIMIT": "Este modelo ya tiene 30 enlaces: quita uno para publicarlo."
+        "SITE_LINK_LIMIT": "Este modelo ya tiene 30 enlaces: quita uno para publicarlo.",
+        "DESCRIPTION_PICTURES_ONLY": "La descripción no muestra nada allí: las imágenes de esta instancia de Thingport y el HTML no se envían. Añade texto."
       },
       "progress": {
         "queued": "Esperando para empezar",
@@ -6611,10 +6647,38 @@
         "profile-gone": "El archivo de un perfil de impresión ya no existe.",
         "not-publishable": "El archivo de un perfil de impresión no puede ir a {{site}}: está laminado, no se puede leer o no tiene ajustes de impresión.",
         "license-not-offered": "{{site}} no ofrece esa licencia.",
+        "no-description": "{{site}} necesita una descripción con texto: las imágenes de esta instancia de Thingport no se envían allí.",
+        "made-unknown": "Thingport no pudo saber si {{site}} creó el modelo: busca uno sin publicar en tu cuenta de {{site}} antes de publicarlo de nuevo.",
+        "left-public": "{{site}} creó el modelo, pero no lo hizo privado: cualquiera puede verlo allí hasta que lo hagas privado o lo elimines.",
+        "description-long": "La descripción es demasiado larga para {{site}} como texto sin formato, con la dirección de cada enlace escrita: acórtala.",
+        "other-account": "Has iniciado sesión en otra cuenta de {{site}} distinta de aquella en la que se empezó: publícalo de nuevo para enviarlo allí.",
         "link-failed": "Está en {{site}}, pero su página no se pudo añadir a los enlaces del modelo.",
         "siteSaid": "{{site}} respondió: {{message}}"
       },
       "actionMany": "Publicar en…",
+      "multi": {
+        "action": "Varios sitios…",
+        "title": "Publicar en varios sitios",
+        "sites": "Sitios donde publicar",
+        "going": "Ya va camino de {{site}}",
+        "checkFailed": "No se pudieron comprobar los perfiles de impresión",
+        "checkAgain": "Comprobar de nuevo",
+        "siteFailed": "No se pudo cargar lo que necesita {{site}}. Inténtalo de nuevo.",
+        "finding": "Comprobando si ha empezado…",
+        "noSites": "Marca los sitios donde publicar.",
+        "noSharedLicense": "Ninguna licencia la ofrecen todos los sitios marcados. Desmarca uno o publica en él por separado.",
+        "firstPictures": "{{site}} toma las primeras {{count}}.",
+        "ready": "Listo",
+        "publishTo_one": "Publicar en {{count}} sitio",
+        "publishTo_many": "Publicar en {{count}} sitios",
+        "publishTo_other": "Publicar en {{count}} sitios",
+        "steps": {
+          "details": "Datos",
+          "pictures": "Imágenes",
+          "profiles": "Perfiles y archivos",
+          "send": "Enviar"
+        }
+      },
       "files": {
         "count": "{{count}} de {{total}} archivos",
         "include": "Publicar {{name}}",
@@ -8157,12 +8221,49 @@
       },
       "status": {
         "adminOnly": "Solo un administrador de esta instancia de Thingport puede configurar esto.",
-        "disabledReason": "Thingiverse: el administrador aún no ha configurado una clave de API"
+        "disabledReason": "Thingiverse: el administrador aún no ha configurado una clave de API",
+        "ownAccount": "Conectado como {{account}}, con tu propia cuenta",
+        "notConnected": "No conectado: conecta tu propia cuenta de Thingiverse desde este menú o pide a un administrador que añada un App Token"
+      },
+      "account": {
+        "menu": "Tu cuenta de Thingiverse",
+        "title": "Conecta tu cuenta de Thingiverse",
+        "guide": "Guía de configuración",
+        "steps": {
+          "app": "Tu app",
+          "allow": "Permitir"
+        },
+        "createApp": "Crea una app con estos ajustes en",
+        "name": "Nombre",
+        "nameValue": "Cualquiera, por ejemplo Thingport",
+        "callback": "Callback URL",
+        "copy": "Copiar la Callback URL",
+        "copied": "Callback URL copiada",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "Aparece en la página de tu app",
+        "next": "Siguiente",
+        "allow": "Permitir en Thingiverse",
+        "allowHint": "Thingiverse te pide que permitas tu app.",
+        "waiting": "Esperando a Thingport Grab…",
+        "timedOut": "Esa conexión no se respondió a tiempo. Vuelve a empezarla.",
+        "noGrab": "¿Sin Grab? Pega la dirección a la que llegues",
+        "pastePlaceholder": "https://www.thingiverse.com/#…access_token=…",
+        "save": "Guardar",
+        "back": "Atrás",
+        "connectedAs": "Conectado como {{account}}",
+        "connectedNote": "Se usa para publicar en Thingiverse, y para importar mientras ningún administrador haya puesto un App Token.",
+        "expired": "Thingiverse rechazó tu inicio de sesión",
+        "expiredNote": "Vuelve a permitir tu app en Thingiverse para seguir publicando e importando.",
+        "reconnect": "Conectar de nuevo",
+        "disconnect": "Desconectar",
+        "disconnectTitle": "¿Desconectar tu cuenta de Thingiverse?",
+        "disconnectMessage": "Thingport olvida tu inicio de sesión de Thingiverse. También puedes quitar el acceso de tu app en thingiverse.com.",
+        "done": "Listo"
       },
       "about": {
         "summary": "Una de las bibliotecas más antiguas y grandes de diseños imprimibles en 3D creados por usuarios, la mayoría gratuitos y con licencia abierta.",
-        "signIn": "Un único token de aplicación para todos, configurado por un administrador.",
-        "grab": "Práctico para importar desde las páginas de Thingiverse, pero no necesario.",
+        "signIn": "Un único token de aplicación para todos, configurado por un administrador, o tu propia cuenta de Thingiverse.",
+        "grab": "Práctico para importar desde las páginas de Thingiverse y para conectar tu propia cuenta, pero no necesario.",
         "setup": [
           "Inicia sesión en thingiverse.com y abre thingiverse.com/apps/create.",
           "Crea una aplicación de un tipo sin URL de redirección, como Desktop app, y copia su App Token.",
@@ -8895,6 +8996,68 @@
       },
       "sync": {
         "notConnected": "Conecta VoxelShare en Configuración > Proveedores, o visítalo con Thingport Grab, para ver aquí tus colecciones y tus me gusta."
+      }
+    },
+    "youmagine": {
+      "connect": {
+        "steps": [
+          "Lo más fácil: con Thingport Grab, basta con abrir youmagine.com con la sesión iniciada. Conecta tu cuenta y envía un nuevo inicio de sesión cada vez que el tuyo cambie allí.",
+          "O manualmente: inicia sesión en youmagine.com y abre las herramientas de desarrollador de tu navegador (F12).",
+          "En la pestaña Red, recarga la página, haz clic en cualquier petición a youmagine.com, copia su cabecera Cookie y pégala abajo. Su cookie youmagine_com_session_01 es el inicio de sesión."
+        ],
+        "placeholder": "La cabecera Cookie de una petición a youmagine.com con la sesión iniciada"
+      },
+      "status": {
+        "notConnected": "YouMagine solo entrega sus archivos a usuarios con sesión iniciada, también los modelos gratuitos. Conecta tu cuenta para importarlos y ver tu lista de deseos.",
+        "expired": "El inicio de sesión ha caducado. Inicia sesión en youmagine.com con Thingport Grab o vuelve a conectar YouMagine en Configuración → Proveedores.",
+        "expiredStatus": "Inicio de sesión caducado",
+        "disabledReason": "YouMagine: conecta tu cuenta en Configuración → Proveedores"
+      },
+      "about": {
+        "summary": "Una comunidad de impresión 3D fundada por Ultimaker en 2013 y hoy centrada en el RC: piezas imprimibles de coches, camiones, barcos y aviones y kits completos, que sus diseñadores venden o regalan.",
+        "signIn": "Tu propio inicio de sesión, para los archivos y tu lista de deseos.",
+        "grab": "Envía tu inicio de sesión cuando visitas youmagine.com y marca los modelos de pago que no has comprado.",
+        "setup": [
+          "Instala Thingport Grab, actívalo en YouMagine y abre youmagine.com con la sesión iniciada.",
+          "Manualmente: copia la cabecera Cookie de una petición a youmagine.com con la sesión iniciada y pégala en Configuración → Proveedores."
+        ]
+      },
+      "admin": {
+        "description": "Modelos y la lista de deseos de cada usuario. Los archivos y la lista de deseos necesitan el inicio de sesión del propio usuario; las páginas de los modelos se leen sin él. Se importan los modelos gratuitos y regalados; uno de pago, solo una vez comprado."
+      },
+      "sync": {
+        "notConnected": "Conecta YouMagine en Configuración > Proveedores, o visítalo con Thingport Grab, para ver aquí tu lista de deseos."
+      }
+    },
+    "redpah": {
+      "connect": {
+        "steps": [
+          "Lo más fácil: con Thingport Grab, basta con abrir redpah.com con la sesión iniciada. Conecta tu cuenta y envía un nuevo inicio de sesión cada vez que vuelvas a iniciarla allí.",
+          "O manualmente: inicia sesión en redpah.com y abre las herramientas de desarrollador de tu navegador (F12).",
+          "En Application (Chrome, Edge) o Storage (Firefox) → Local Storage → redpah.com, copia el valor de redpah_auth_token y pégalo abajo: un número, una | y una larga serie de letras y números."
+        ],
+        "placeholder": "El valor de redpah_auth_token"
+      },
+      "status": {
+        "notConnected": "Conecta tu cuenta para leer tus me gusta de Redpah e importar los modelos que compraste. Sus modelos gratuitos se importan sin ella.",
+        "expired": "El inicio de sesión ha caducado. Inicia sesión en redpah.com con Thingport Grab o vuelve a conectar Redpah en Configuración → Proveedores.",
+        "expiredStatus": "Inicio de sesión caducado",
+        "disabledReason": "Redpah: conecta tu cuenta en Configuración → Proveedores"
+      },
+      "about": {
+        "summary": "Un mercado de archivos de impresión 3D con un elefante rojo como logotipo: modelos gratuitos y de pago de sus diseñadores, desde joyería y arte hasta arreglos para el hogar y juguetes.",
+        "signIn": "Ninguno para los modelos gratuitos; tu inicio de sesión añade tus me gusta y los modelos que compraste.",
+        "grab": "Envía tu inicio de sesión cuando visitas redpah.com y marca los modelos de pago que no has comprado.",
+        "setup": [
+          "Importa el enlace de cualquier modelo gratuito; no hace falta iniciar sesión.",
+          "Para tus me gusta y modelos comprados: instala Thingport Grab, actívalo en Redpah y abre redpah.com con la sesión iniciada."
+        ]
+      },
+      "admin": {
+        "description": "Modelos y los me gusta de cada usuario. Los modelos gratuitos se importan sin iniciar sesión; los me gusta y los modelos comprados necesitan la del propio usuario. Un modelo de pago solo se importa una vez comprado."
+      },
+      "sync": {
+        "notConnected": "Conecta Redpah en Configuración > Proveedores, o visítalo con Thingport Grab, para ver aquí tus me gusta."
       }
     }
   }

@@ -1,5 +1,6 @@
 import fsSync from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
+import { dirname, isAbsolute, relative, sep } from "node:path";
 import { checkpoint, checkpointSync } from "./checkpoints";
 
 // The door storage code asks the disk through about a stored file (docs/STORAGE_DEVELOPMENT.md, Fs 1 and Fs 2): only
@@ -10,7 +11,6 @@ import { checkpoint, checkpointSync } from "./checkpoints";
 /** Every call site, by name. */
 export const STORAGE_SITES = [
   "plate.file",
-  "plate.placed",
   "serve.plate",
   "serve.supporting",
   "serve.prepared",
@@ -20,39 +20,53 @@ export const STORAGE_SITES = [
   "partner.file",
   "copy.source",
   "path.taken",
-  "move.source",
-  "move.target",
-  "move.settle",
   "browser.location",
   "scan.plate",
   "repair.look",
   "repair.sweep",
   "repair.gallery",
   "migrate.export",
-  "delete.look",
-  "delete.unlink",
+  "publish.file",
   "rename.look",
+  "journal.place",
+  "journal.undo",
+  "journal.remove",
+  "journal.move",
+  "journal.target",
 ] as const;
 export type StorageSite = (typeof STORAGE_SITES)[number];
 
 /** Locks that serialise storage work, each with a checkpoint a caller reaches as it queues for the lock. */
-export const LOCK_SITES = ["plate.rename", "storage"] as const;
+export const LOCK_SITES = ["lane", "claim"] as const;
 export type LockSite = (typeof LOCK_SITES)[number];
 
-/** The checkpoints the door reaches: before each look, before each open, once a file is open, and before each removal;
- *  and where a caller has queued for a storage lock. */
+/** The checkpoints the door reaches: before each look, before each open, once a file is open, before each removal and
+ *  each rename; and where a caller has queued for a lane or the claim. */
 export type DoorCheckpoint =
   | `fileState:${StorageSite}`
   | `open:${StorageSite}`
   | `opened:${StorageSite}`
   | `remove:${StorageSite}`
-  | `lock:${LockSite}`;
+  | `rename:${StorageSite}`
+  | `lock:${LockSite}`
+  // Before an operation's commit, once its files are in place: a test can stop it between the two.
+  | "commit:journal"
+  // Between a model's row and the rest of it, in the one snapshot GET /print/:id reads (printLoader.ts).
+  | "read:print";
 export const DOOR_CHECKPOINTS: ReadonlySet<string> = new Set([
-  ...STORAGE_SITES.flatMap((site) => [`fileState:${site}`, `open:${site}`, `opened:${site}`, `remove:${site}`]),
+  ...STORAGE_SITES.flatMap((site) => [
+    `fileState:${site}`,
+    `open:${site}`,
+    `opened:${site}`,
+    `remove:${site}`,
+    `rename:${site}`,
+  ]),
   ...LOCK_SITES.map((site) => `lock:${site}`),
+  "commit:journal",
+  "read:print",
 ]);
 
-/** Reached once a caller has queued for a storage lock, so a test can see it waits its turn. Never holds the caller
+/** Reached once a caller has queued for a lane or the claim, so a test can see it waits its turn. Never holds the caller
  *  up: a pause here only marks that it was reached. */
 export function lockQueued(site: LockSite, key: string): void {
   // A test's fault here, thrown at once or later, has nothing to stop: the caller is queued either way.
@@ -64,7 +78,7 @@ export function lockQueued(site: LockSite, key: string): void {
 }
 
 export type FileState =
-  { state: "file"; size: number; mtimeNs: string } | { state: "missing" } | { state: "not-a-file" };
+  { state: "file"; size: number; mtimeNs: string; ino: string } | { state: "missing" } | { state: "not-a-file" };
 
 /** A stored file opened to be read, and what it was when it was opened. */
 export type OpenedFile = { handle: FileHandle; size: number; mtimeNs: string };
@@ -77,7 +91,7 @@ export function isMissingError(err: unknown): boolean {
 
 function stateOf(stat: fsSync.BigIntStats): FileState {
   return stat.isFile()
-    ? { state: "file", size: Number(stat.size), mtimeNs: String(stat.mtimeNs) }
+    ? { state: "file", size: Number(stat.size), mtimeNs: String(stat.mtimeNs), ino: String(stat.ino) }
     : { state: "not-a-file" };
 }
 
@@ -137,4 +151,130 @@ export async function removeFile(abs: string, site: StorageSite): Promise<void> 
   } catch (err) {
     if (!isMissingError(err)) throw err;
   }
+}
+
+/** What is at `abs` itself, a final link not followed: a place is free only where nothing is (ENOENT). Anything else in
+ *  the way, a folder or a link included, isn't a file and holds the place. */
+export async function entryState(abs: string, site: StorageSite): Promise<FileState> {
+  try {
+    await checkpoint(`fileState:${site}`, { path: abs });
+    return stateOf(await fs.lstat(abs, { bigint: true }));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { state: "missing" };
+    if ((err as NodeJS.ErrnoException)?.code === "ENOTDIR") return { state: "not-a-file" };
+    throw err;
+  }
+}
+
+/** Whether a file is still the one journalled (Journal 8): size and nanosecond mtime, which a rename keeps and a
+ *  remount changes neither of. */
+export function sameIdentity(state: FileState, identity: { size: number; mtimeNs: string } | null): boolean {
+  return !!identity && state.state === "file" && state.size === identity.size && state.mtimeNs === identity.mtimeNs;
+}
+
+/** Whether two paths name one entry: the same path, or another spelling of it in folders that fold case, which find a
+ *  case-only rename's target already there. A second hard link at a name differing only in case, on a disk that tells
+ *  case apart, is an entry of its own: its folder lists both spellings. */
+export async function sameEntry(a: string, b: string, site: StorageSite): Promise<boolean> {
+  await checkpoint(`fileState:${site}`, { path: b });
+  try {
+    const [x, y] = await Promise.all([fs.lstat(a, { bigint: true }), fs.lstat(b, { bigint: true })]);
+    if (x.dev !== y.dev || x.ino !== y.ino) return false;
+    if (a === b) return true;
+    const [as, bs] = [a.split(sep), b.split(sep)];
+    if (as.length !== bs.length) return false;
+    for (let i = 1; i < bs.length; i++) {
+      if (as[i] === bs[i]) continue;
+      if (as[i].toLowerCase() !== bs[i].toLowerCase()) return false;
+      // Folded, a folder lists one spelling of a name, as stored; both listed are two entries.
+      const names = await fs.readdir(bs.slice(0, i).join(sep) || sep);
+      if (names.includes(as[i]) && names.includes(bs[i])) return false;
+    }
+    return true;
+  } catch (err) {
+    if (isMissingError(err)) return false;
+    throw err;
+  }
+}
+
+/** Renames `from` to `to`, after the checkpoint `rename:<site>`: a test can stop an operation just before its file
+ *  moves. */
+export async function renameEntry(from: string, to: string, site: StorageSite): Promise<void> {
+  await checkpoint(`rename:${site}`, { path: to });
+  await fs.rename(from, to);
+}
+
+/** A file opened to be flushed. Windows flushes only through a handle that may write, so a file kept read-only there
+ *  (a copy keeps its source's attribute) is made writable first: it's the journal's own, staged or just placed.
+ *  Elsewhere a read-only handle flushes, and the file's mode is left as it is. */
+async function openToFlush(abs: string): Promise<FileHandle> {
+  if (process.platform !== "win32") return await fs.open(abs, fsSync.constants.O_RDONLY);
+  try {
+    return await fs.open(abs, fsSync.constants.O_RDWR);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code !== "EPERM" && code !== "EACCES") throw err;
+    await fs.chmod(abs, 0o666);
+    return await fs.open(abs, fsSync.constants.O_RDWR);
+  }
+}
+
+/** Flushes a file, or a folder so the renames in it survive a power cut. A folder some shares can't flush (EINVAL,
+ *  EISDIR, EPERM) is let be; a file's failure throws. */
+export async function syncEntry(abs: string): Promise<void> {
+  const folder = (await fs.stat(abs)).isDirectory();
+  const handle = folder ? await fs.open(abs, fsSync.constants.O_RDONLY) : await openToFlush(abs);
+  try {
+    await handle.sync();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (!folder || (code !== "EINVAL" && code !== "EISDIR" && code !== "EPERM")) throw err;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+/** A folder and the ones above it. */
+export async function makeFolder(abs: string): Promise<void> {
+  await fs.mkdir(abs, { recursive: true });
+}
+
+/** The names in a folder; none where it isn't there. */
+export async function listFolder(abs: string): Promise<string[]> {
+  try {
+    return await fs.readdir(abs);
+  } catch (err) {
+    if (isMissingError(err)) return [];
+    throw err;
+  }
+}
+
+/** A folder and all in it, as rm -rf does: for staging, which holds no model's file. */
+export async function removeTree(abs: string): Promise<void> {
+  await fs.rm(abs, { recursive: true, force: true });
+}
+
+/** A copy of `from` at `to`, never over a file there: a placement across disks (EXDEV). */
+export async function copyExclusive(from: string, to: string): Promise<void> {
+  await fs.copyFile(from, to, fsSync.constants.COPYFILE_EXCL);
+}
+
+/** Removes `from` and the folders above it while they're empty, up to (never) `root`: rmdir only, so a folder with
+ *  anything in it stays, and one a writer fills meanwhile stops the walk (Staging 5). */
+export async function pruneEmptyFolders(from: string, root: string): Promise<void> {
+  let dir = from;
+  while (isInside(dir, root)) {
+    try {
+      await fs.rmdir(dir);
+    } catch {
+      return;
+    }
+    dir = dirname(dir);
+  }
+}
+
+/** Whether `dir` is below `root` (never `root` itself), in the platform's path rules. */
+function isInside(dir: string, root: string): boolean {
+  const rel = relative(root, dir);
+  return rel !== "" && !isAbsolute(rel) && rel.split(sep)[0] !== "..";
 }

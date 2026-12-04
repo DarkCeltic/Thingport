@@ -1227,7 +1227,7 @@
         "paid": "Paid",
         "setupTitle": "{{name}} needs setting up",
         "setup": {
-          "thingiverseToken": "Its list needs the instance's Thingiverse App Token, which an admin adds in the provider settings.",
+          "thingiverseToken": "Its list needs a Thingiverse sign-in: the instance's App Token, which an admin adds, or your own Thingiverse account.",
           "myminifactoryKey": "Its list needs the instance's MyMiniFactory API key, which an admin adds in the provider settings.",
           "cults3dKey": "Its list needs your Cults3D nickname and API key, added under Providers in Configuration."
         },
@@ -1608,6 +1608,8 @@
             "problems": {
               "not_writable": "Thingport can't write to its storage folder. Check that the volume is mounted, isn't read-only, and that PUID/PGID match the folder's owner.",
               "low_space": "Storage is running low. New uploads and imports will fail once it's full: free up space or give the volume more.",
+              "unsettled_operations": "Some changes to models' files couldn't be settled after a restart. Thingport tries them again at the next start and leaves the files they touched as they are.",
+              "mismatched_files": "Some files a change to a model was to remove, or to take back after it failed, had been changed by something else meanwhile, so they were left where they are.",
               "timeout": "Checking the storage folder took too long. A network share may be slow or unavailable."
             }
           },
@@ -3947,6 +3949,11 @@
         "restore": "Back to its size",
         "close": "Close"
       },
+      "bookmark": {
+        "add": "Bookmark tool",
+        "remove": "Remove bookmark",
+        "failed": "Failed to update bookmark. Please try again."
+      },
       "about": {
         "version": "Version {{version}}",
         "source": "From",
@@ -5259,6 +5266,19 @@
       "mute": "Mute",
       "unmute": "Unmute",
       "join": "Join",
+      "partnerRooms": "Rooms on partners",
+      "partnerRoomsHelp": "Public rooms on connected Thingport instances. Each stays on the instance that hosts it; joining shows its latest messages.",
+      "searchRooms": "Search rooms",
+      "filterByInstance": "Instance",
+      "allInstances": "All",
+      "joined": "Joined",
+      "joinRoom": "Join {{name}} on {{instance}}",
+      "openRoom": "Open {{name}} on {{instance}}",
+      "memberCount_one": "{{count}} member",
+      "memberCount_other": "{{count}} members",
+      "noPartnerRooms": "Connected instances have no public rooms yet.",
+      "noRoomsFound": "No rooms match that.",
+      "partnerRoomsFailed": "Couldn't load rooms.",
       "leave": "Leave room",
       "members": "Members",
       "membersOf": "Members of {{name}}",
@@ -6213,6 +6233,7 @@
       "title": "Publish to {{site}}",
       "help": "Sends the model to {{site}}: its details, pictures and print profiles, each 3MF as the site needs it. The model here doesn't change.",
       "loadFailed": "Couldn't load what publishing needs. Please try again.",
+      "connect": "Connect",
       "back": "Back",
       "next": "Next",
       "publish": "Publish",
@@ -6231,6 +6252,7 @@
         "category": "Category on {{site}}",
         "tags": "Tags",
         "tagsHint": "Type and press Enter",
+        "listedTags": "Only tags already on {{site}} are kept.",
         "license": "Licence",
         "licenseLocked": "A remix keeps its original's licence.",
         "origin": "Origin",
@@ -6266,7 +6288,7 @@
         "checking": "Checking…",
         "ready": "Ready",
         "fixed": "Fixed in the copy: {{fix}}",
-        "slicer": "Fix in Bambu Studio: {{problem}}",
+        "slicer": "Fix in {{slicer}}: {{problem}}",
         "cannot": "Can't be published: {{problem}}",
         "printer": "Printer",
         "pickPrinter": "Pick the printer to publish it for",
@@ -6285,15 +6307,23 @@
         "overlapping-objects": "objects print into each other",
         "no-tower-position": "no wipe tower position",
         "tower-in-the-way": "wipe tower in the way",
-        "off-bed": "objects off the bed"
+        "off-bed": "objects off the bed",
+        "several-filaments": "prints in several filaments",
+        "several-plates": "has several plates",
+        "no-material-preset": "no preset for its material",
+        "height-ranges": "has settings for a range of heights"
       },
       "fix": {
-        "convert": "converted to Bambu Studio",
-        "retag": "named as Bambu Studio's",
-        "retarget": "moved onto Bambu presets",
+        "convert": "converted to {{slicer}}",
+        "retag": "named as {{slicer}}'s",
+        "retarget": "moved onto {{slicer}} presets",
         "set-nozzle": "nozzle named",
         "merge-objects": "objects merged into one",
-        "place-tower": "wipe tower moved"
+        "place-tower": "wipe tower moved",
+        "one-filament": "printed in one filament, colours lost",
+        "split-plates": "each plate sent on its own",
+        "nearest-preset": "printed on the nearest preset, material settings lost",
+        "drop-height-ranges": "height range settings lost"
       },
       "send": {
         "as": "Send as",
@@ -6301,7 +6331,7 @@
         "private": "Private",
         "public": "Public",
         "draftHelp": "Left on {{site}} as a draft with the first print profile, for you to finish there.",
-        "privateHelp": "Published for you only: {{site}} checks it in a few minutes. Make it public there when you're ready.",
+        "privateHelp": "Published for you only, once {{site}} has checked it. Make it public there when you're ready.",
         "publicHelp": "{{site}} reviews public models before anyone sees them: it takes longer, and wants real photos of each print.",
         "summary": "{{title}}: {{profiles}}, {{pictures}}",
         "profiles_one": "{{count}} print profile",
@@ -6312,9 +6342,13 @@
       "missing": {
         "title": "Give it a title",
         "titleLong": "Shorten the title",
-        "tagLong": "Shorten the tags past 100 characters",
-        "descriptionLong": "Shorten the description to 100,000 characters",
+        "tagLong": "Shorten the tags past {{tagMax}} characters",
+        "tagCount": "Use up to {{max}} tags",
+        "description": "Give it a description",
+        "descriptionLong": "Shorten the description to {{descriptionMax, number}} characters",
+        "descriptionPicturesOnly": "Add words to the description: pictures from this Thingport instance and HTML don't go there",
         "category": "Pick a category",
+        "source": "Pick an origin this site takes",
         "license": "Pick a licence",
         "originalUrl": "Give the original's link",
         "pictures": "Pick the pictures",
@@ -6340,7 +6374,8 @@
         "failed": "Couldn't start publishing. Please try again.",
         "PUBLISH_RUNNING": "It's being published there already.",
         "LICENSE_LOCKED": "A remix keeps its original's licence.",
-        "SITE_LINK_LIMIT": "This model has 30 links already: remove one to publish it."
+        "SITE_LINK_LIMIT": "This model has 30 links already: remove one to publish it.",
+        "DESCRIPTION_PICTURES_ONLY": "The description shows nothing there: pictures from this Thingport instance and HTML don't go there. Add words."
       },
       "progress": {
         "queued": "Waiting to start",
@@ -6374,10 +6409,37 @@
         "profile-gone": "A print profile's file is gone.",
         "not-publishable": "A print profile's file can't go to {{site}}: it's sliced, unreadable or has no print settings.",
         "license-not-offered": "{{site}} doesn't offer that licence.",
+        "no-description": "{{site}} needs words in the description: pictures from this Thingport instance don't go there.",
+        "made-unknown": "Thingport couldn't tell whether {{site}} made the model: look for an unpublished one in your {{site}} account before you publish it again.",
+        "left-public": "{{site}} made the model but didn't make it private: anyone can see it there until you make it private or delete it.",
+        "description-long": "The description is too long for {{site}} as plain text, with each link's address written out: shorten it.",
+        "other-account": "You're signed in to another {{site}} account than the one this was started on: publish it again to send it there.",
         "link-failed": "It's on {{site}}, but its page couldn't be added to the model's links.",
         "siteSaid": "{{site}} said: {{message}}"
       },
       "actionMany": "Publish to…",
+      "multi": {
+        "action": "Several sites…",
+        "title": "Publish to several sites",
+        "sites": "Sites to publish to",
+        "going": "It's already on its way to {{site}}",
+        "checkFailed": "Couldn't check its print profiles",
+        "checkAgain": "Check again",
+        "siteFailed": "Couldn't load what {{site}} needs. Please try again.",
+        "finding": "Checking whether it started…",
+        "noSites": "Tick the sites to publish to.",
+        "noSharedLicense": "No licence is offered by every site ticked. Untick one, or publish to it on its own.",
+        "firstPictures": "{{site}} takes the first {{count}}.",
+        "ready": "Ready",
+        "publishTo_one": "Publish to {{count}} site",
+        "publishTo_other": "Publish to {{count}} sites",
+        "steps": {
+          "details": "Details",
+          "pictures": "Pictures",
+          "profiles": "Profiles & files",
+          "send": "Send"
+        }
+      },
       "files": {
         "count": "{{count}} of {{total}} files",
         "include": "Publish {{name}}",
@@ -7820,12 +7882,49 @@
       },
       "status": {
         "adminOnly": "Only an admin of this Thingport instance can set this up.",
-        "disabledReason": "Thingiverse: the admin hasn't configured an API key yet"
+        "disabledReason": "Thingiverse: the admin hasn't configured an API key yet",
+        "ownAccount": "Connected as {{account}}, with your own account",
+        "notConnected": "Not connected: connect your own Thingiverse account from this menu, or ask an admin to add an App Token"
+      },
+      "account": {
+        "menu": "Your Thingiverse account",
+        "title": "Connect your Thingiverse account",
+        "guide": "Setup guide",
+        "steps": {
+          "app": "Your app",
+          "allow": "Allow"
+        },
+        "createApp": "Create an app with these settings at",
+        "name": "Name",
+        "nameValue": "Anything, such as Thingport",
+        "callback": "Callback URL",
+        "copy": "Copy the Callback URL",
+        "copied": "Callback URL copied",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "Shown on your app's page",
+        "next": "Next",
+        "allow": "Allow on Thingiverse",
+        "allowHint": "Thingiverse asks you to allow your app.",
+        "waiting": "Waiting for Thingport Grab…",
+        "timedOut": "That sign-in wasn't answered in time. Start it again.",
+        "noGrab": "No Grab? Paste the address you land on",
+        "pastePlaceholder": "https://www.thingiverse.com/#…access_token=…",
+        "save": "Save",
+        "back": "Back",
+        "connectedAs": "Connected as {{account}}",
+        "connectedNote": "Publishing to Thingiverse uses it, and so do imports while no admin App Token is set.",
+        "expired": "Thingiverse turned down your sign-in",
+        "expiredNote": "Allow your app on Thingiverse again to keep publishing and importing.",
+        "reconnect": "Connect again",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect your Thingiverse account?",
+        "disconnectMessage": "Thingport forgets your Thingiverse sign-in. You can also remove your app's access on thingiverse.com.",
+        "done": "Done"
       },
       "about": {
         "summary": "One of the oldest and largest libraries of user-made 3D printable designs, most of them free and openly licensed.",
-        "signIn": "One App Token for everyone, set by an admin.",
-        "grab": "Handy for importing from Thingiverse's pages, but not needed.",
+        "signIn": "One App Token for everyone, set by an admin, or your own Thingiverse account.",
+        "grab": "Handy for importing from Thingiverse's pages and for connecting your own account, but not needed.",
         "setup": [
           "Sign in at thingiverse.com and open thingiverse.com/apps/create.",
           "Create an app of a type without a redirect URL, such as Desktop app, and copy its App Token.",
@@ -8558,6 +8657,68 @@
       },
       "sync": {
         "notConnected": "Connect VoxelShare in Configuration > Providers, or visit it with Thingport Grab, to see your collections and likes here."
+      }
+    },
+    "youmagine": {
+      "connect": {
+        "steps": [
+          "Easiest: with Thingport Grab, just open youmagine.com while signed in. It connects your account, and sends a new sign-in whenever yours changes there.",
+          "Or by hand: sign in at youmagine.com and open your browser's developer tools (F12).",
+          "Go to the Network tab, reload the page, click any youmagine.com request and copy its Cookie header, then paste it below. Its youmagine_com_session_01 cookie is the sign-in."
+        ],
+        "placeholder": "The Cookie header of a signed-in youmagine.com request"
+      },
+      "status": {
+        "notConnected": "YouMagine gives its files to signed-in users only, the free designs included. Connect your account to import them and to read your wishlist.",
+        "expired": "Sign-in expired. Sign in on youmagine.com with Thingport Grab, or connect YouMagine again in Configuration → Providers.",
+        "expiredStatus": "Sign-in expired",
+        "disabledReason": "YouMagine: connect your account in Configuration → Providers"
+      },
+      "about": {
+        "summary": "A 3D printing community started by Ultimaker in 2013, now focused on RC: printable car, truck, boat and plane parts and whole kits, sold by their designers or given away.",
+        "signIn": "Your own sign-in, for the files and your wishlist.",
+        "grab": "Sends your sign-in as you visit youmagine.com, and marks the paid designs you haven't bought.",
+        "setup": [
+          "Install Thingport Grab, enable it on YouMagine and open youmagine.com signed in.",
+          "By hand: copy the Cookie header of a signed-in youmagine.com request and paste it in Configuration → Providers."
+        ]
+      },
+      "admin": {
+        "description": "Designs and each user's wishlist. The files and the wishlist need the user's own sign-in; the design pages read without one. Free designs and giveaways import, a paid one only once bought."
+      },
+      "sync": {
+        "notConnected": "Connect YouMagine in Configuration > Providers, or visit it with Thingport Grab, to see your wishlist here."
+      }
+    },
+    "redpah": {
+      "connect": {
+        "steps": [
+          "Easiest: with Thingport Grab, just open redpah.com while signed in. It connects your account, and sends a new sign-in whenever you sign in there again.",
+          "Or by hand: sign in at redpah.com and open your browser's developer tools (F12).",
+          "Under Application (Chrome, Edge) or Storage (Firefox) → Local Storage → redpah.com, copy the value of redpah_auth_token and paste it below: a number, a | and a long run of letters and digits."
+        ],
+        "placeholder": "The redpah_auth_token value"
+      },
+      "status": {
+        "notConnected": "Connect your account to read your Redpah likes and import the models you bought. Its free models import without it.",
+        "expired": "Sign-in expired. Sign in on redpah.com with Thingport Grab, or connect Redpah again in Configuration → Providers.",
+        "expiredStatus": "Sign-in expired",
+        "disabledReason": "Redpah: connect your account in Configuration → Providers"
+      },
+      "about": {
+        "summary": "A 3D print file marketplace with a red elephant for a logo: free and paid models sold by their designers, from jewelry and art to household fixes and toys.",
+        "signIn": "None for free models; your sign-in adds your likes and the models you bought.",
+        "grab": "Sends your sign-in as you visit redpah.com, and marks the paid models you haven't bought.",
+        "setup": [
+          "Import any free model's link; no sign-in is needed.",
+          "For your likes and bought models: install Thingport Grab, enable it on Redpah and open redpah.com signed in."
+        ]
+      },
+      "admin": {
+        "description": "Models and each user's likes. Free models import without a sign-in; likes and bought models need the user's own. A paid model imports only once bought."
+      },
+      "sync": {
+        "notConnected": "Connect Redpah in Configuration > Providers, or visit it with Thingport Grab, to see your likes here."
       }
     }
   }

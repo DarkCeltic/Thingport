@@ -9,7 +9,10 @@ import { createApp } from "../src/app";
 import { STORAGE } from "../src/config";
 import { prisma } from "../src/db";
 import { reviewTiming } from "../src/providers/makerworld/publish";
+import { PROVIDER_IDS } from "../src/providers/index.generated";
+import { PROVIDERS } from "../src/providers/registry";
 import { cancelPublishJob, kickPublishRunner, publishTiming, resumePublishJobs } from "../src/services/publish";
+import { moveModelOnFirstFile } from "./helpers/publishMove";
 
 // Publishing to MakerWorld against its recorded answers (what its upload pages call on api.bambulab.com). The real
 // site is never called: docs/PROVIDER_DEVELOPMENT.md's live check proves the calls.
@@ -313,6 +316,15 @@ describe("publishing a model to MakerWorld", () => {
     expect(sent.filter((c) => c.method !== "GET")).toEqual([]);
   });
 
+  it("reads the model's files where they are now, though they moved as the run went", async () => {
+    const own = await model();
+    const body = await answers(own.id);
+    const moving = moveModelOnFirstFile(own.id);
+    const job = await finish((await start(own.id, body)).body.id);
+    expect(moving.moved()).toBe(true);
+    expect(job).toMatchObject({ status: "done" });
+  });
+
   it("leaves a draft with the first profile on MakerWorld, and adds no link for it", async () => {
     const own = await model();
     const res = await start(own.id, await answers(own.id));
@@ -355,8 +367,11 @@ describe("publishing a model to MakerWorld", () => {
     expect(links.map((l) => [l.provider, l.externalId, l.addedBy])).toEqual([
       ["makerworld", String(designId), "publish"],
     ]);
-    // The finished run hands the model's links back, for its page to show the new one.
+    // The finished run hands the model's links back, for its page to show the new one, with the revision they were read
+    // at: the link's addition raised it.
     expect(job.site_links.map((l: { url: string }) => l.url)).toEqual([job.url]);
+    const { revision } = await prisma.print.findUniqueOrThrow({ where: { id: own.id }, select: { revision: true } });
+    expect(job.site_links_revision).toBe(revision);
   });
 
   it("says why MakerWorld turned it down", async () => {
@@ -865,5 +880,15 @@ describe("publishing a model to MakerWorld", () => {
     const cancelled = await request(app).post(`/api/publish-jobs/${id}/cancel`).set(auth());
     expect(cancelled.body.status).toBe("cancelled");
     expect((await start(own.id, await answers(own.id))).status).toBe(202);
+  });
+});
+
+describe("what every site taking print profiles needs of a 3MF", () => {
+  it("merges objects that print into each other, as every site's slicer prints each object from the bed up", () => {
+    const sites = PROVIDER_IDS.filter((id) => PROVIDERS[id].publishThreeMf);
+    expect(sites.length).toBeGreaterThanOrEqual(5);
+    for (const id of sites) {
+      expect([id, PROVIDERS[id].publishThreeMf!.checks]).toEqual([id, expect.arrayContaining(["overlapping-objects"])]);
+    }
   });
 });

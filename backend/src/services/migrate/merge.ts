@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type BookmarkType, type PrismaClient } from "@prisma/client";
 import { AVATARS, COVERS, ICONS, STORAGE, STUDIO_ASSETS } from "../../config";
 import { prisma } from "../../db";
 import { createLogger } from "../../logger";
@@ -24,6 +24,7 @@ import { ensureUsername, isUsernameFree } from "../usernames";
 import { MigrateError } from "./errors";
 import { MERGE_RULES, SECRET_SETTING_KEYS, SETTING_KEYS } from "./rules";
 import type { SourceFiles } from "./sourceFiles";
+import { bulkImport } from "../../modelFiles/lane";
 
 // Merges the working copy, brought up to this instance's release, into this instance. Rows keep their ids, which are
 // random, so a second run of the same migration finds what the first brought and goes on from there. Someone with an
@@ -494,7 +495,9 @@ export class Merge {
       ...row
     } = print;
     try {
-      await prisma.$transaction(
+      // A model nothing knows yet: its rows go in as one, outside any turn (bulkImport).
+      await bulkImport(
+        "migrate",
         async (tx) => {
           await tx.print.create({
             data: rowFor<Prisma.PrintUncheckedCreateInput>("Print", {
@@ -766,18 +769,29 @@ export class Merge {
       }
       this.tick();
     }
-    // Sidebar bookmarks, after their own here.
+    // Tools' come with the tools.
+    await this.mergeBookmarks(sourceIds, ["TAG", "COLLECTION"]);
+  }
+
+  /** Their sidebar bookmarks of these kinds, after their own here: none of a collection or tool that didn't come. */
+  private async mergeBookmarks(sourceIds: string[], types: BookmarkType[]) {
     for (const sourceId of sourceIds) {
       const userId = this.users.get(sourceId)!;
-      const bookmarks = await this.source.bookmark.findMany({ where: { userId: sourceId }, orderBy: { order: "asc" } });
+      const bookmarks = await this.source.bookmark.findMany({
+        where: { userId: sourceId, type: { in: types } },
+        orderBy: { order: "asc" },
+      });
+      const kept = bookmarks.flatMap((bookmark) => {
+        const collectionId = bookmark.collectionId ? this.collections.get(bookmark.collectionId) : null;
+        const toolId = bookmark.toolId ? this.tools.get(bookmark.toolId) : null;
+        if ((bookmark.collectionId && !collectionId) || (bookmark.toolId && !toolId)) return [];
+        return [{ ...bookmark, userId, collectionId: collectionId ?? null, toolId: toolId ?? null }];
+      });
+      if (!kept.length) continue;
       const last = await prisma.bookmark.aggregate({ where: { userId }, _max: { order: true } });
       const offset = (last._max.order ?? -1) + 1;
-      const data = bookmarks.flatMap((bookmark) => {
-        const collectionId = bookmark.collectionId ? this.collections.get(bookmark.collectionId) : null;
-        if (bookmark.collectionId && !collectionId) return [];
-        return [{ ...bookmark, userId, collectionId: collectionId ?? null, order: bookmark.order + offset }];
-      });
-      if (data.length) await prisma.bookmark.createMany({ data, skipDuplicates: true });
+      const data = kept.map((bookmark) => ({ ...bookmark, order: bookmark.order + offset }));
+      await prisma.bookmark.createMany({ data, skipDuplicates: true });
     }
   }
 
@@ -1011,6 +1025,7 @@ export class Merge {
         this.fail("tool", tool.slug, err);
       }
     }
+    await this.mergeBookmarks(sourceIds, ["TOOL"]);
     const data = await this.source.toolData.findMany({ where: { userId: { in: sourceIds } } });
     const kept = data.flatMap((entry) => {
       const toolId = this.tools.get(entry.toolId);
@@ -1228,13 +1243,17 @@ export async function fileRunModels(
       { files: { some: { storagePath: { startsWith: prefix } } } },
     ],
   };
-  const prints = await prisma.print.findMany({ where, include: { plates: true } });
+  const prints = await prisma.print.findMany({ where, select: { id: true, name: true } });
   onProgress(0, prints.length);
   let filed = 0;
   let unfiled = 0;
   for (const print of prints) {
     try {
-      await relocatePrint(print, print.plates);
+      await relocatePrint(print);
+      // A file that wasn't there keeps its row, and so the run's folder: the model isn't filed until a move finds it.
+      if (await prisma.print.count({ where: { AND: [{ id: print.id }, where] } })) {
+        throw new Error("Some of its files weren't in the run's folder");
+      }
       filed += 1;
     } catch (err) {
       unfiled += 1;

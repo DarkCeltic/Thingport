@@ -9,7 +9,17 @@ function openerOf(stack: string): string | undefined {
   const frame = stack
     .split("\n")
     .slice(1)
-    .find((line) => !line.includes("/tests/helpers/transactions.ts") && !line.includes("node_modules"));
+    .find(
+      (line) =>
+        !line.includes("/tests/helpers/transactions.ts") &&
+        !line.includes("node_modules") &&
+        !line.includes("node:internal") &&
+        // A lane's transaction is opened for the writer that asks for it, through the turn's callback and the gallery's
+        // wrapper: the writer is the first named frame past them.
+        !line.includes("/src/modelFiles/lane.ts") &&
+        /^\s*at (?:async )?\S+ \(/.test(line) &&
+        !/^\s*at (?:async )?galleryTx \(/.test(line),
+    );
   return frame ? /^\s*at (?:async )?(\S+) \(/.exec(frame)?.[1].split(".").pop() : undefined;
 }
 

@@ -130,8 +130,8 @@ async function bringPictures(
 
 /** Links the model to the provider's model at `rawUrl`. Its files aren't touched. Nothing changes if the source can't
  *  be read. A title stays if the model has one set; a description, creator and author give way to the source's where
- *  it has them; tags are added to. */
-export async function linkPrintToSource(userId: string, printId: string, rawUrl: string): Promise<void> {
+ *  it has them; tags are added to. Gives the ids of the site links it removed: the link to the page now its source. */
+export async function linkPrintToSource(userId: string, printId: string, rawUrl: string): Promise<string[]> {
   const print = await prisma.print.findFirst({
     where: { id: printId, userId },
     include: { plates: { orderBy: { position: "asc" } }, previewImages: { select: { id: true, generated: true } } },
@@ -153,6 +153,7 @@ export async function linkPrintToSource(userId: string, printId: string, rawUrl:
   const name = title ? await availableModelName(userId, title, print.categoryId, print.id) : null;
 
   let claimed: Prisma.BatchPayload;
+  let removed: string[] = [];
   try {
     // One transaction: the update locks the model's row, as adding a site link does, so the link to its source page
     // can't be added past this.
@@ -174,13 +175,16 @@ export async function linkPrintToSource(userId: string, printId: string, rawUrl:
       });
       // Its source page isn't one of its pages elsewhere as well.
       if (result.count) {
-        await tx.printSiteLink.deleteMany({
+        const gone = await tx.printSiteLink.findMany({
           where: {
             printId: print.id,
             provider: source.provider,
             externalId: { in: [source.externalId, source.named] },
           },
+          select: { id: true },
         });
+        removed = gone.map((link) => link.id);
+        if (removed.length) await tx.printSiteLink.deleteMany({ where: { id: { in: removed } } });
       }
       return result;
     });
@@ -195,7 +199,7 @@ export async function linkPrintToSource(userId: string, printId: string, rawUrl:
   // The link stands from here on, so nothing below fails it: "Fetch missing details" can bring back what didn't come.
   const didNot = (step: string) => (error: unknown) => log.warn(`couldn't ${step}`, { print: print.id, error });
   const updated = await prisma.print.findUniqueOrThrow({ where: { id: print.id } });
-  await relocatePrint(updated, print.plates).catch(didNot("move its files where its new details put them"));
+  await relocatePrint(updated).catch(didNot("move its files where its new details put them"));
   if (description && description !== print.notes) {
     await forgetAiDescription(print.id).catch(didNot("forget its AI description"));
     await pruneDescriptionImages(print.id).catch(didNot("remove its old description's images"));
@@ -218,4 +222,5 @@ export async function linkPrintToSource(userId: string, printId: string, rawUrl:
     targetId: print.id,
     details: { name: after.name, source_url: buildImportSourceUrl(source.provider, source.externalId) },
   });
+  return removed;
 }

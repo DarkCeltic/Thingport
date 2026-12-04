@@ -157,6 +157,18 @@ export type PublishRules = {
   /** Characters a print profile's title may have, and pictures each needs (a photo of it printed), for "profiles". */
   profileTitleMax?: number;
   profilePictures?: number;
+  /** Tags a model may have, where the site limits them: more and it's refused, none dropped. */
+  tagsMax?: number;
+  /** Characters a tag may have, where the site takes fewer than the 100 Thingport does: a longer one is refused. */
+  tagMax?: number;
+  /** The site keeps only tags it has already, which its form picks from: a model's tags go where one of its has the same
+   *  name, and the rest are left out, as the wizard says. */
+  listedTagsOnly?: true;
+  /** The site won't publish a model without a description. */
+  descriptionRequired?: true;
+  /** Characters a description may have, where the site takes fewer than the 100,000 Thingport does, counted as it's
+   *  written (Markdown, which a site taking plain text gets without its marks): a longer one is refused. */
+  descriptionMax?: number;
   /** Pictures of the model it needs at least and takes at most. */
   minPictures: number;
   maxPictures: number;
@@ -179,7 +191,8 @@ export type AuthSlot = {
   /** "default" is the one its tile connects. Others: Cults3D's "browser" sign-in its downloads need besides its API
    *  key, MyMiniFactory's "instance" API key beside each user's sign-in, and a region's own sign-in, named after it
    *  (VoxelShare's "cn"), which the tile connects too. "publish" is one only publishing to the site needs, which
-   *  Thingport Grab sends: its imports need none, so its tile stays connected without it (Printables'). */
+   *  Thingport Grab sends: its imports need none, so its tile stays connected without it (Printables'). Thingiverse's
+   *  is each user's own app sign-in, which its imports also fall back to while an admin has set no App Token. */
   slot: "default" | "browser" | "instance" | "publish" | RegionId;
   /** One credential for the whole instance, which only an admin sets, or each user's own. */
   scope: "instance" | "user";

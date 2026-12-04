@@ -2,10 +2,8 @@
 // from the model, its answers checked against the site's rules, and the jobs that send it, one at a time, going on
 // after a restart from what the site already has. A provider sends it (ProviderBackend.publish); this decides what.
 
-import path from "node:path";
-import type { Prisma, PublishJob } from "@prisma/client";
+import { Prisma, type PublishJob } from "@prisma/client";
 import { z } from "zod";
-import { STORAGE } from "../../config";
 import { prisma } from "../../db";
 import { previewImageUrl } from "../../dto";
 import { createLogger } from "../../logger";
@@ -22,7 +20,7 @@ import { assertNotToolModel } from "../printEditService";
 import { addSiteLink, SITE_LINK_LIMIT, siteLinksOf, type SiteLinkOut } from "../siteLinkService";
 import { PENDING_STORAGE_PATH } from "../../modelFiles/pending";
 import { checkThreeMf } from "../threeMfCheck";
-import { descriptionHtml } from "./description";
+import { descriptionHtml, descriptionShowsAnything } from "./description";
 import type { ThreeMfCheckResult } from "../threeMfCheck/types";
 import {
   PublishFailure,
@@ -35,6 +33,7 @@ import {
   type PublishSource,
   type PublishStatus,
 } from "./types";
+import { plateFileToPublish } from "./files";
 
 const log = createLogger("publish");
 
@@ -226,15 +225,19 @@ export async function checkPublishProfile(
   const plate = print.plates.find((p) => p.id === plateId && isThreeMf(p.filename));
   if (!plate) throw new HttpError(404, "Not one of the model's 3MFs");
   if (!rules) return { printer: null, needsPrinter: false, issues: [] };
-  return checkThreeMf(path.join(STORAGE, plate.storagePath), rules, { printer });
+  return checkThreeMf(plateFileToPublish(plate), rules, { printer });
 }
 
 const printerSchema = z.object({ id: z.string().min(1).max(200), nozzle: z.string().min(1).max(10) }).nullable();
+// Characters a tag may have where the site says nothing of its own (PublishRules.tagMax).
+const TAG_MAX = 100;
+
 const inputSchema = z.object({
   title: z.string().trim().min(1).max(500),
   summary: z.string().trim().max(1000).default(""),
   description: z.string().max(100_000),
-  tags: z.array(z.string().trim().min(1).max(100)).max(100),
+  // A tag's length is held to the site's limit below, so a long one is refused as such, whatever the site.
+  tags: z.array(z.string().trim().min(1)).max(100),
   category_id: z.string().max(50).nullable(),
   license: z.string().min(1).max(100),
   source: z.enum(["original", "remix", "reupload"]),
@@ -268,6 +271,20 @@ function checkedInput(body: unknown, prepared: PublishPrepared, rules: PublishRu
   };
   if (prepared.problems.length) throw new HttpError(409, "This model can't be published yet", prepared.problems[0]);
   if (raw.title.length > rules.titleMax) refuse(`A title takes up to ${rules.titleMax} characters`, "TITLE_LONG");
+  if (rules.tagsMax && new Set(raw.tags).size > rules.tagsMax) refuse(`Up to ${rules.tagsMax} tags`, "TAG_COUNT");
+  const tagMax = rules.tagMax ?? TAG_MAX;
+  if (raw.tags.some((tag) => tag.length > tagMax)) refuse(`A tag takes up to ${tagMax} characters`, "TAG_LONG");
+  if (rules.descriptionRequired && !raw.description.trim()) refuse("Give it a description", "DESCRIPTION");
+  // Pictures only this instance can open don't go there, so one of only those would reach the site empty.
+  if (rules.descriptionRequired && !descriptionShowsAnything(raw.description)) {
+    refuse(
+      "Give it words in the description: pictures from this instance and HTML don't go there",
+      "DESCRIPTION_PICTURES_ONLY",
+    );
+  }
+  if (rules.descriptionMax && raw.description.length > rules.descriptionMax) {
+    refuse(`A description takes up to ${rules.descriptionMax} characters`, "DESCRIPTION_LONG");
+  }
   if (rules.summaryMax) {
     if (!raw.summary) refuse("Give it a summary", "SUMMARY");
     if (raw.summary.length > rules.summaryMax)
@@ -412,15 +429,28 @@ export async function startPublish(
 }
 
 /** The run, and once it's done the model's links, its new page there among them, for the model's page to show: a run
- *  that failed or was stopped after the site made its page has added that page to them too. */
+ *  that failed or was stopped after the site made its page has added that page to them too. The links come with the
+ *  model's revision, read in one snapshot, so the page can tell a list read before them from one read after. */
 export async function getPublishJob(
   userId: string,
   jobId: string,
-): Promise<PublishJobOut & { site_links: SiteLinkOut[] | null }> {
+): Promise<PublishJobOut & { site_links: SiteLinkOut[] | null; site_links_revision?: number }> {
   const job = await prisma.publishJob.findFirst({ where: { id: jobId, userId } });
   if (!job) throw new HttpError(404, "No such publish run");
   const linked = job.status === "done" || ((job.status === "failed" || job.status === "cancelled") && job.resultUrl);
-  return { ...jobOut(job), site_links: linked ? await siteLinksOf(job.printId) : null };
+  if (!linked) return { ...jobOut(job), site_links: null };
+  const read = await prisma.$transaction(
+    async (tx) => {
+      const print = await tx.print.findUnique({ where: { id: job.printId }, select: { revision: true } });
+      return { revision: print?.revision, links: await siteLinksOf(job.printId, tx) };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 10_000 },
+  );
+  return {
+    ...jobOut(job),
+    site_links: read.links,
+    ...(read.revision === undefined ? {} : { site_links_revision: read.revision }),
+  };
 }
 
 /** The model's runs, newest first: the wizard opens on one still going. */
@@ -723,6 +753,14 @@ export function publishFormOut(prepared: PublishPrepared) {
       licenses: prepared.options.licenses,
     },
     profiles: prepared.profiles.map((p) => ({ plate_id: p.plateId, filename: p.filename, title: p.title })),
+    // The printer catalogue's brand its print profiles are for, whose printers one is picked from.
+    printer_brand: PROVIDERS[prepared.provider as ProviderId].publishThreeMf?.brand ?? null,
+    // Of those, the only ones it takes, by catalogue id; null where it takes every one of the brand's.
+    printer_ids: PROVIDERS[prepared.provider as ProviderId].publishThreeMf?.printers ?? null,
+    // The nozzles it takes profiles for; null where it takes every one a printer has.
+    printer_nozzles: PROVIDERS[prepared.provider as ProviderId].publishThreeMf?.nozzles ?? null,
+    // The slicer its profiles are for (an adapter/slicers/ id), whose name what's said of a profile's fixes names.
+    printer_slicer: PROVIDERS[prepared.provider as ProviderId].publishThreeMf?.slicer ?? null,
     files: prepared.files,
     pictures: prepared.pictures,
     input: {
